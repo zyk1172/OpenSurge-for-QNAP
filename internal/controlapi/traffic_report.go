@@ -81,19 +81,12 @@ type trafficReportCollector struct {
 	rows   map[trafficReportKey]trafficReportRow
 }
 
+var errTrafficReportStopped = errors.New("traffic report stopped by user")
+
 type trafficReportSession struct {
-	stop   chan struct{}
 	done   chan struct{}
 	ctx    context.Context
-	cancel context.CancelFunc
-	once   sync.Once
-}
-
-func (s *trafficReportSession) requestStop() {
-	s.once.Do(func() {
-		close(s.stop)
-		s.cancel()
-	})
+	cancel context.CancelCauseFunc
 }
 
 type trafficReports struct {
@@ -154,7 +147,7 @@ func (r *trafficReports) close() {
 	session := r.current
 	r.mu.Unlock()
 	if session != nil {
-		session.requestStop()
+		session.cancel(context.Canceled)
 		<-session.done
 	}
 }
@@ -191,12 +184,16 @@ func (s *Server) handleTrafficReport(w http.ResponseWriter, r *http.Request) {
 			State: "running", StartedAt: now, ObservedUntil: now,
 			ScheduledEnd: now.Add(time.Duration(request.Minutes) * time.Minute),
 		}
-		ctx, cancel := context.WithDeadline(context.Background(), status.ScheduledEnd)
-		session := &trafficReportSession{stop: make(chan struct{}), done: make(chan struct{}), ctx: ctx, cancel: cancel}
+		deadline, release := context.WithDeadline(context.Background(), status.ScheduledEnd)
+		ctx, cancel := context.WithCancelCause(deadline)
+		session := &trafficReportSession{done: make(chan struct{}), ctx: ctx, cancel: cancel}
 		reports.current = session
 		reports.latest, reports.err = &trafficReport{trafficReportStatus: status, Rows: []trafficReportRow{}}, nil
 		reports.mu.Unlock()
-		go s.collectTrafficReport(session, status)
+		go func() {
+			defer release()
+			s.collectTrafficReport(session, status)
+		}()
 		writeJSON(w, http.StatusAccepted, status)
 		return
 	}
@@ -227,14 +224,14 @@ func (s *Server) handleTrafficReportStop(w http.ResponseWriter, r *http.Request)
 	}
 	reports.mu.Unlock()
 	if session != nil {
-		session.requestStop()
+		session.cancel(errTrafficReportStopped)
 	}
 	w.WriteHeader(http.StatusAccepted)
 }
 
 func (s *Server) collectTrafficReport(session *trafficReportSession, status trafficReportStatus) {
 	defer close(session.done)
-	defer session.cancel()
+	defer session.cancel(nil)
 	reports := s.trafficReports
 	collector := trafficReportCollector{
 		status: status,
@@ -262,11 +259,6 @@ func (s *Server) collectTrafficReport(session *trafficReportSession, status traf
 			}
 			return
 		}
-		if len(snapshot.connections.Connections) > trafficReportFlowLimit {
-			collector.status.MissedSamples++
-			collector.status.Truncated = true
-			return
-		}
 		if names == nil {
 			cfg = snapshot.config
 			names = trafficReportDevices(cfg)
@@ -291,11 +283,13 @@ func (s *Server) collectTrafficReport(session *trafficReportSession, status traf
 			}
 		}
 	}
-	collector.status.State = "complete"
-	select {
-	case <-session.stop:
+	switch context.Cause(session.ctx) {
+	case context.DeadlineExceeded:
+		collector.status.State = "complete"
+	case errTrafficReportStopped:
 		collector.status.State = "stopped"
 	default:
+		collector.status.State = "interrupted"
 	}
 	reports.publish(collector.report(), true)
 	reports.mu.Lock()
@@ -315,12 +309,59 @@ func trafficReportDevices(cfg config.Config) map[string]DeviceTraffic {
 	return byIP
 }
 
+// Under pressure keep every still-active tracked flow so its counters are
+// continuous. Admit new flows by ID/start independent of Mihomo's list order.
+// The snapshot can be shared with live readers; only sort private indices.
+func (c *trafficReportCollector) limitedConnections(connections []mihomo.Connection) []mihomo.Connection {
+	if len(connections) <= trafficReportFlowLimit {
+		return connections
+	}
+	selected := make([]mihomo.Connection, 0, trafficReportFlowLimit)
+	seen := make(map[[2]string]bool, trafficReportFlowLimit)
+	var candidates []int
+	for i, connection := range connections {
+		id := [2]string{connection.ID, connection.Start}
+		if connection.ID == "" {
+			c.status.Truncated = true
+			continue
+		}
+		if _, tracked := c.active[id]; !tracked {
+			candidates = append(candidates, i)
+		} else if !seen[id] {
+			selected = append(selected, connection)
+			seen[id] = true
+		}
+	}
+	if len(selected) < trafficReportFlowLimit {
+		slices.SortFunc(candidates, func(a, b int) int {
+			if byID := strings.Compare(connections[a].ID, connections[b].ID); byID != 0 {
+				return byID
+			}
+			return strings.Compare(connections[a].Start, connections[b].Start)
+		})
+	}
+	for _, i := range candidates {
+		connection := connections[i]
+		id := [2]string{connection.ID, connection.Start}
+		if seen[id] {
+			continue
+		}
+		if len(selected) == trafficReportFlowLimit {
+			c.status.Truncated = true
+			break
+		}
+		selected = append(selected, connection)
+		seen[id] = true
+	}
+	return selected
+}
+
 func (c *trafficReportCollector) observe(connections []mihomo.Connection, devices map[string]DeviceTraffic, gatewayIP string, at time.Time) {
 	c.status.Samples++
 	c.status.LastError = ""
 	c.status.ObservedUntil = at
 	next := make(map[[2]string]trafficReportFlow, min(len(connections), trafficReportFlowLimit))
-	for _, connection := range connections {
+	for _, connection := range c.limitedConnections(connections) {
 		id := [2]string{connection.ID, connection.Start}
 		if connection.ID == "" {
 			c.status.Truncated = true

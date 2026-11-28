@@ -13,6 +13,7 @@ import (
 type trafficConnectionSample struct {
 	connections mihomo.ConnectionsSnapshot
 	config      config.Config
+	requestedAt time.Time
 	at          time.Time
 }
 
@@ -28,19 +29,22 @@ func (s *Server) sampleTrafficConnections(ctx context.Context, notBefore time.Ti
 	if err := ctx.Err(); err != nil {
 		return trafficConnectionSample{}, err
 	}
-	if !cache.sample.at.Before(notBefore) && time.Since(cache.sample.at) < 750*time.Millisecond {
+	if !cache.sample.requestedAt.Before(notBefore) && time.Since(cache.sample.at) < 750*time.Millisecond {
 		return cache.sample, nil
 	}
 	cfg, err := config.LoadRuntime(s.configPath)
 	if err != nil {
 		return trafficConnectionSample{}, err
 	}
-	at := time.Now().UTC()
+	requestedAt := time.Now().UTC()
 	connections, err := s.fetchConnections(ctx, cfg)
 	if err != nil {
 		return trafficConnectionSample{}, err
 	}
-	cache.sample = trafficConnectionSample{connections, cfg, at}
+	cache.sample = trafficConnectionSample{
+		connections: connections, config: cfg,
+		requestedAt: requestedAt, at: time.Now().UTC(),
+	}
 	return cache.sample, nil
 }
 
