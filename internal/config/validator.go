@@ -434,6 +434,11 @@ func validSHA256Digest(value string) bool {
 var tunNamePattern = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,15}$`)
 
 func validateTransparent(cfg TransparentConfig) error {
+	switch cfg.TUNCongestion {
+	case "", "cubic", "reno", "bbr", "bbr3":
+	default:
+		return fmt.Errorf("transparent.tun_congestion_controller must be empty, cubic, reno, bbr, or bbr3")
+	}
 	switch cfg.TUNIPv6 {
 	case TUNIPv6Off, TUNIPv6Auto, TUNIPv6Always:
 	default:
@@ -460,10 +465,10 @@ func validateTransparent(cfg TransparentConfig) error {
 			return fmt.Errorf("transparent.tun_device must be a valid Linux interface name")
 		}
 		switch cfg.TUNStack {
-		case "system", "gvisor", "mixed":
+		case "system", "gvisor", "mixed", "mips":
 			return nil
 		default:
-			return fmt.Errorf("transparent.tun_stack must be system, gvisor, or mixed")
+			return fmt.Errorf("transparent.tun_stack must be system, gvisor, mixed, or mips")
 		}
 	default:
 		return fmt.Errorf("transparent.mode must be off or tun")

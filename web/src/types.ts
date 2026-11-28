@@ -106,8 +106,8 @@ export type ControlConfig = {
   gateway: { mode: 'same_lan' | 'same_wifi_dhcp' | 'isolated_lan'; interface: string; lan_ip: string; lan_prefix_len: number; upstream_interface: string }
   dhcp: { enabled: boolean; range_start: string; range_end: string; lease_time: string; domain: string; bypass_gateway: string; bypass_dns: string[] }
   dns: { listen: string; upstream: string; ipv6: boolean; resolver_mode?: 'system' | 'custom'; resolver_upstreams?: ResolverUpstream[]; proxy_node_upstreams?: ResolverUpstream[]; resolver_allow_plaintext?: boolean; resolver_proxy_enabled?: boolean; resolver_proxy_target?: string; mihomo_use_smartdns?: boolean }
-  mihomo: { store_fake_ip: boolean }
-  transparent: { mode: 'off' | 'tun'; strict_route: boolean; tun_ipv6: 'off' | 'auto' | 'always'; ipv6_shared_l2_ready?: boolean }
+  mihomo: { store_fake_ip: boolean; sniffer_enabled?: boolean }
+  transparent: { mode: 'off' | 'tun'; tun_stack?: 'mixed' | 'mips' | 'system' | 'gvisor'; tun_congestion_controller?: '' | 'cubic' | 'reno' | 'bbr' | 'bbr3'; strict_route: boolean; tun_ipv6: 'off' | 'auto' | 'always'; ipv6_shared_l2_ready?: boolean }
   local_system_proxy: { enabled: boolean }
   lan_proxy?: { enabled: boolean; socks_port: number }
   device_policy: { enabled: boolean; protected_ipv4: string[] }
@@ -272,6 +272,7 @@ export type ProfileOverlay = {
   validation: string
 }
 export type ProfileOverlayPreview = {
+  effective_dns_yaml?: string; dns_self_references?: string[]
   schema_version: number
   source_id: string
   source_yaml: string
@@ -374,7 +375,19 @@ export type DevicePolicyDocument = { schema_version: number; revision: string; p
 
 export type APIError = { error?: { code?: string; message?: string } }
 export type DiagnosticSignal = { emitter: string; kind: string; protocol?: string; source_ip?: string; target?: string; policy?: string; rule?: string; reason: string; count: number }
-export type Diagnostics = { signals?: { sampled_lines: number; connection_failures: number; other_warnings: number; omitted_groups: number; groups: DiagnosticSignal[] }; log_info?: Record<string, { size_bytes: number; sampled_lines: number; truncated: boolean; read_error?: string }>; schema_version: number; revision: string; connections: { upload_total: number; download_total: number; connections: Array<{ id: string; upload: number; download: number; rule?: string; chains?: string[]; metadata?: Record<string, unknown> }> }; connection_error?: string; logs: Record<string, string[]>; operations: Array<{ id: string; kind: string; state: string; error?: string; created_at: string; updated_at: string }>; recovery: Recovery }
+export type TrafficConnection = { id: string; start?: string; upload: number; download: number; rule?: string; rule_payload?: string; chains?: string[]; metadata?: Record<string, unknown> }
+export type TrafficConnections = { connections: TrafficConnection[]; connection_error?: string }
+export type TrafficReportRow = {
+  target: string; target_kind: string; source_ip: string; device?: string; device_id?: string
+  network: string; destination_port: string; rule: string; rule_payload: string; chains: string
+  first_seen: string; last_seen: string; connections: number; upload_bytes: number; download_bytes: number
+}
+export type TrafficReportStatus = {
+  state: 'running' | 'complete' | 'stopped' | 'interrupted'; started_at: string; scheduled_end: string; observed_until: string
+  samples: number; missed_samples: number; last_error?: string; save_error?: string; truncated: boolean; row_count: number
+}
+export type TrafficReport = TrafficReportStatus & { rows: TrafficReportRow[] }
+export type Diagnostics = { signals?: { sampled_lines: number; connection_failures: number; other_warnings: number; omitted_groups: number; groups: DiagnosticSignal[] }; log_info?: Record<string, { size_bytes: number; sampled_lines: number; truncated: boolean; read_error?: string }>; schema_version: number; revision: string; connections: { upload_total: number; download_total: number; connections: TrafficConnection[] }; connection_error?: string; logs: Record<string, string[]>; operations: Array<{ id: string; kind: string; state: string; error?: string; created_at: string; updated_at: string }>; recovery: Recovery }
 
 export type ConnectionRefreshResult = {
   schema_version: number

@@ -248,7 +248,12 @@ describe('ProfileOverlayPanel', () => {
     expect(await screen.findByText(/无需导入来源；可以进入策略页预览、选择或测速，也可以直接启动/)).toBeTruthy()
   })
 
-  it('does not make an unused source draft a prerequisite for the standalone overlay', async () => {
+  it('previews an unused source draft while retaining the standalone overlay', async () => {
+    vi.mocked(api.sourcePreview).mockResolvedValue({
+      ...preview,
+      effective_dns_yaml: 'hosts: {printer.lan: 192.168.50.7}',
+      dns_self_references: ['nameserver'],
+    })
     const unusedSource = { ...source, desired: false, applied: false }
     render(<ProfileOverlayPanel overlay={overlay} sources={[unusedSource]} onSaved={vi.fn()} />)
 
@@ -256,7 +261,12 @@ describe('ProfileOverlayPanel', () => {
     expect(screen.getByText('内置配置')).toBeTruthy()
     expect(screen.getByText(/无需导入来源/)).toBeTruthy()
     expect(screen.getByRole('link', { name: '前往策略页预览' }).getAttribute('href')).toBe('/policies')
-    expect(screen.queryByLabelText('选择要预览的来源')).toBeNull()
+    await userEvent.selectOptions(screen.getByLabelText('选择要预览的来源'), unusedSource.id)
+    await userEvent.click(screen.getByRole('button', { name: '查看组合结果' }))
+    const dialog = await screen.findByRole('dialog', { name: '最终配置预览' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hosts 与 DNS' }))
+    expect(within(dialog).getByText(/可能导致循环/)).toBeTruthy()
+    expect(within(dialog).getByText(/printer.lan/)).toBeTruthy()
   })
 
   it('previews every composition layer and the final mihomo config', async () => {

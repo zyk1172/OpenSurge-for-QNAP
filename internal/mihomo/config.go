@@ -30,6 +30,22 @@ profile:
   store-selected: true
   store-fake-ip: {{ .StoreFakeIP }}
 
+{{ if .SnifferEnabled }}
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+      override-destination: false
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443]
+{{- end }}
+
 # Use MetaCubeX's documented CDN endpoints instead of the GitHub release URLs
 # baked into mihomo. Imported profiles can contain GEOIP/GEOSITE/GEOASN rules,
 # and engine validation must not depend on a slow GitHub asset download.
@@ -57,6 +73,9 @@ geox-url:
 tun:
   enable: true
   stack: {{ .TUNStack }}
+{{- if and (eq .TUNStack "mips") .TUNCongestion }}
+  congestion-controller: {{ .TUNCongestion }}
+{{- end }}
   device: {{ .TUNDevice }}
   auto-route: {{ .TUNAutoRoute }}
   auto-detect-interface: {{ .TUNAutoDetectInterface }}
@@ -129,6 +148,7 @@ type templateData struct {
 	TUNEnabled               bool
 	TUNDevice                string
 	TUNStack                 string
+	TUNCongestion            string
 	TUNAutoRoute             bool
 	TUNAutoDetectInterface   bool
 	TUNStrictRoute           bool
@@ -215,6 +235,7 @@ func newTemplateData(cfg config.Config) (templateData, error) {
 		TUNEnabled:               transparent.TUNEnabled(),
 		TUNDevice:                transparent.TUNDevice,
 		TUNStack:                 transparent.TUNStack,
+		TUNCongestion:            transparent.TUNCongestion,
 		TUNAutoRoute:             transparent.TUNAutoRoute,
 		TUNAutoDetectInterface:   transparent.TUNAutoDetectInterface,
 		TUNStrictRoute:           transparent.TUNStrictRoute,

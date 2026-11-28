@@ -225,14 +225,17 @@ type DNSConfigInput struct {
 type MihomoConfigInput struct {
 	// Pointer preserves the current value when an older schema-v1 client omits
 	// the field. GET responses always include an explicit boolean.
-	StoreFakeIP *bool `json:"store_fake_ip,omitempty"`
+	StoreFakeIP    *bool `json:"store_fake_ip,omitempty"`
+	SnifferEnabled *bool `json:"sniffer_enabled,omitempty"`
 }
 
 type TransparentConfigInput struct {
-	Mode              string `json:"mode"`
-	StrictRoute       bool   `json:"strict_route"`
-	TUNIPv6           string `json:"tun_ipv6"`
-	IPv6SharedL2Ready bool   `json:"ipv6_shared_l2_ready"`
+	TUNCongestion     *string `json:"tun_congestion_controller,omitempty"`
+	TUNStack          string  `json:"tun_stack,omitempty"`
+	Mode              string  `json:"mode"`
+	StrictRoute       bool    `json:"strict_route"`
+	TUNIPv6           string  `json:"tun_ipv6"`
+	IPv6SharedL2Ready bool    `json:"ipv6_shared_l2_ready"`
 }
 
 type LocalSystemProxyConfigInput struct {
@@ -455,6 +458,8 @@ type ProfileOverlaySaveRequest struct {
 }
 
 type ProfileOverlayPreview struct {
+	EffectiveDNSYAML     string     `json:"effective_dns_yaml,omitempty"`
+	DNSSelfReferences    []string   `json:"dns_self_references,omitempty"`
 	SchemaVersion        int        `json:"schema_version"`
 	SourceID             string     `json:"source_id"`
 	SourceYAML           string     `json:"source_yaml"`

@@ -20,6 +20,9 @@ func TestRenderRoundTrip(t *testing.T) {
 	cfg.DHCP.BypassGateway = "192.168.1.1"
 	cfg.DHCP.BypassDNS = []string{"192.168.1.1", "1.1.1.1"}
 	cfg.Transparent.Mode = TransparentModeTUN
+	cfg.Transparent.TUNStack = "mips"
+	cfg.Transparent.TUNCongestion = "bbr3"
+	cfg.Mihomo.SnifferEnabled = true
 	cfg.LocalSystemProxy.Enabled = true
 	cfg.LANProxy.Enabled = true
 	cfg.LANProxy.SOCKSPort = 17891
@@ -47,6 +50,9 @@ func TestRenderRoundTrip(t *testing.T) {
 	}
 	if loaded.Gateway.Mode != cfg.Gateway.Mode || loaded.Gateway.UpstreamGateway != cfg.Gateway.UpstreamGateway || loaded.DHCP.RangeStart != cfg.DHCP.RangeStart || loaded.DHCP.BypassGateway != cfg.DHCP.BypassGateway || len(loaded.DHCP.BypassDNS) != 2 || !loaded.LocalSystemProxy.Enabled || !loaded.LANProxy.Enabled || loaded.LANProxy.SOCKSPort != 17891 || loaded.Mihomo.StoreFakeIP || loaded.Mihomo.ProfileSourceDigest != cfg.Mihomo.ProfileSourceDigest || loaded.Mihomo.ProfileOverlayDigest != cfg.Mihomo.ProfileOverlayDigest {
 		t.Fatalf("round trip mismatch: %#v", loaded)
+	}
+	if !loaded.Mihomo.SnifferEnabled || loaded.Transparent.TUNStack != "mips" || loaded.Transparent.TUNCongestion != "bbr3" {
+		t.Fatalf("core settings did not survive the round trip: %+v", loaded.Transparent)
 	}
 }
 

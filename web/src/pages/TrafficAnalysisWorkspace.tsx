@@ -4,6 +4,7 @@ import { DiagnosticSignals } from '../components/DiagnosticSignals'
 import { PageHeader, SectionTitle } from '../components/Common'
 import type { Diagnostics, ProfileOverlay, ProxyGroup, ProxyHealthEntry } from '../types'
 import { t } from '../i18n'
+import { TrafficReportPanel } from './TrafficReportPanel'
 import {
   aggregateRuleHits,
   aggregateTargets,
@@ -15,6 +16,7 @@ import {
   detectTrafficIssues,
   mergeTrafficHistory,
   normalizeTrafficConnection,
+  newestConnectionsFirst,
   recordMatchesFilter,
   ruleLabel,
   targetLabel,
@@ -28,8 +30,12 @@ import './TrafficAnalysisPage.css'
 
 const trafficHistoryStorageKey = 'opensurge-traffic-analysis-history-v1'
 const trafficPollIntervalMs = 1200
+const diagnosticPollIntervalMs = 15000
 
 export function TrafficAnalysisPage() {
+  const [reportOpen, setReportOpen] = useState(false)
+  const [connections, setConnections] = useState<TrafficRecord[]>([])
+  const [connectionError, setConnectionError] = useState('')
   const [details, setDetails] = useState<Diagnostics | null>(null)
   const [history, setHistory] = useState<TrafficRecord[]>(loadTrafficHistory)
   const [overlay, setOverlay] = useState<ProfileOverlay | null>(null)
@@ -44,6 +50,7 @@ export function TrafficAnalysisPage() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const lastPersistedAt = useRef(0)
+  const historyRef = useRef(history)
   const requestRunning = useRef(false)
 
   const loadManagementState = async () => {
@@ -61,21 +68,18 @@ export function TrafficAnalysisPage() {
     if (requestRunning.current) return
     requestRunning.current = true
     try {
-      const next = await api.diagnostics()
+      const next = await api.trafficConnections()
+      setConnectionError(next.connection_error ?? '')
+      if (next.connection_error) {
+        setConnections(previous => previous.length ? [] : previous)
+        return
+      }
       const now = new Date().toISOString()
-      const current = (next.connections.connections ?? []).map(connection => normalizeTrafficConnection(connection, now))
-      setDetails(next)
-      setHistory(previous => {
-        const merged = mergeTrafficHistory(previous, current)
-        if (Date.now() - lastPersistedAt.current > 10_000) {
-          persistTrafficHistory(merged)
-          lastPersistedAt.current = Date.now()
-        }
-        return merged
-      })
-      setError('')
+      const current = newestConnectionsFirst(next.connections.map(connection => normalizeTrafficConnection(connection, now)))
+      setConnections(current)
+      setHistory(previous => mergeTrafficHistory(previous, current))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setConnectionError(cause instanceof Error ? cause.message : String(cause))
     } finally {
       setLoading(false)
       requestRunning.current = false
@@ -95,12 +99,34 @@ export function TrafficAnalysisPage() {
     return () => window.clearInterval(timer)
   }, [paused])
 
-  useEffect(() => () => persistTrafficHistory(history), [history])
+  useEffect(() => {
+    if (paused) return
+    let active = true
+    const load = () => void api.trafficDiagnostics().then(next => {
+      if (active) setDetails(next)
+    }).catch(() => { /* connection status is read separately */ })
+    load()
+    const timer = window.setInterval(load, diagnosticPollIntervalMs)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [paused])
 
-  const liveConnections = useMemo(() => {
-    const now = new Date().toISOString()
-    return (details?.connections.connections ?? []).map(connection => normalizeTrafficConnection(connection, now))
-  }, [details])
+  useEffect(() => {
+    historyRef.current = history
+    if (Date.now() - lastPersistedAt.current > 10_000) {
+      persistTrafficHistory(history)
+      lastPersistedAt.current = Date.now()
+    }
+  }, [history])
+  useEffect(() => {
+    const flush = () => persistTrafficHistory(historyRef.current)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [])
+
+  const liveConnections = connections
 
   const issues = useMemo(() => detectTrafficIssues(history, liveConnections, health), [history, liveConnections, health])
   const issueKeys = useMemo(() => new Set(issues.flatMap(issue => issue.related_keys)), [issues])
@@ -139,6 +165,7 @@ export function TrafficAnalysisPage() {
   const clearHistory = () => {
     if (!window.confirm(t('清空本浏览器保存的流量观察记录？当前活动连接不会被关闭。'))) return
     setHistory([])
+    historyRef.current = []
     window.localStorage.removeItem(trafficHistoryStorageKey)
     setMessage(t('本地观察记录已清空。'))
   }
@@ -220,12 +247,16 @@ export function TrafficAnalysisPage() {
       eyebrow={t('流量分析')}
       title={t('连接与分流分析')}
       description={t('观察实时连接，解释“规则 → 策略组 → 实际出口”，并只把有明确证据的问题放进需要处理。正常 DIRECT、DNS 与局域网流量默认降噪。')}
-      action={<button type="button" onClick={() => setPaused(value => !value)}>{t(paused ? '继续实时刷新' : '暂停实时刷新')}</button>}
+      action={<div className="traffic-panel-actions">
+        <button type="button" onClick={() => setPaused(value => !value)}>{t(paused ? '继续实时刷新' : '暂停实时刷新')}</button>
+        <button type="button" aria-expanded={reportOpen} aria-controls="traffic-report-panel" onClick={() => setReportOpen(value => !value)}>{t('上网统计')}</button>
+      </div>}
     />
+    {reportOpen && <TrafficReportPanel />}
 
     {error && <div className="notice warn" role="alert"><strong>{t('流量分析暂不可用')}</strong><p>{error}</p></div>}
     {message && <div className="ok-notice" role="status"><strong>{t('操作完成')}</strong><p>{message}</p></div>}
-    {details?.connection_error && <div className="notice warn"><strong>{t('连接数据暂不可用')}</strong><p>{details.connection_error}</p></div>}
+    {connectionError && <div className="notice warn"><strong>{t('连接数据暂不可用')}</strong><p>{connectionError}</p></div>}
 
     <section className="traffic-v3-summary" aria-label={t('流量分析概览')}>
       <SummaryCard label={t('当前连接')} value={liveConnections.length} note={paused ? t('已暂停刷新') : t('约 1.2 秒刷新')} tone="neutral" />
@@ -257,7 +288,7 @@ export function TrafficAnalysisPage() {
         </div>
       </div>
 
-      <div className="traffic-v3-connection-list">
+      <div className="traffic-v3-connection-list" tabIndex={0} role="region" aria-label={t('实时连接，最新在前')}>
         <div className="traffic-v3-connection-head"><span>{t('目标')}</span><span>{t('来源')}</span><span>{t('分流解释')}</span><span>{t('流量')}</span></div>
         {visibleConnections.map(connection => {
           const route = classifyTrafficRoute(connection)
@@ -266,7 +297,7 @@ export function TrafficAnalysisPage() {
             <span className="traffic-v3-target">
               <span className={`traffic-v3-route-badge route-${route}`}>{t(routeLabel(route))}</span>
               <strong title={targetLabel(connection)}>{targetLabel(connection)}</strong>
-              <small>{connection.destination_port ? `:${connection.destination_port}` : ''}{connection.network ? ` · ${connection.network.toUpperCase()}` : ''}</small>
+              <small>{connection.start && Number.isFinite(Date.parse(connection.start)) && <><time dateTime={connection.start} title={new Date(connection.start).toLocaleString()}>{new Date(connection.start).toLocaleTimeString()}</time> · </>}{connection.network?.toUpperCase()}{connection.destination_port ? ` :${connection.destination_port}` : ''}</small>
             </span>
             <span className="traffic-v3-source" title={connection.source_ip}><strong>{connection.source_ip || '—'}</strong><small>{connection.process || (connection.source_port ? `:${connection.source_port}` : t('未知进程'))}</small></span>
             <span className="traffic-v3-path"><strong>{ruleLabel(connection)}</strong><small title={connection.chains.join(' → ')}>{connection.chains.join(' → ') || t('未报告出口链')}</small>{hasIssue && <em>{t('需要处理')}</em>}</span>
