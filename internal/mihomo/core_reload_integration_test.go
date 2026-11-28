@@ -25,8 +25,8 @@ func TestPinnedCorePreservesFakeIPAcrossReload(t *testing.T) {
 		binary = "mihomo"
 	}
 	version, err := exec.Command(binary, "-v").CombinedOutput()
-	if err != nil || !strings.Contains(string(version), "v1.19.33") {
-		t.Fatalf("requires pinned Mihomo v1.19.33: %v %s", err, version)
+	if err != nil || !strings.Contains(string(version), "v1.19.34") {
+		t.Fatalf("requires pinned Mihomo v1.19.34: %v %s", err, version)
 	}
 	tcp, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -89,11 +89,20 @@ func TestPinnedCorePreservesFakeIPAcrossReload(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
-		ips, err := resolver.LookupIP(ctx, "ip4", name)
-		if err != nil || len(ips) != 1 || !net.ParseIP("198.18.0.0").Mask(net.CIDRMask(24, 32)).Equal(ips[0].Mask(net.CIDRMask(24, 32))) {
-			t.Fatalf("Fake-IP %s: %v %v", name, ips, err)
+		for {
+			ips, err := resolver.LookupIP(ctx, "ip4", name)
+			if err == nil {
+				if len(ips) != 1 || !net.ParseIP("198.18.0.0").Mask(net.CIDRMask(24, 32)).Equal(ips[0].Mask(net.CIDRMask(24, 32))) {
+					t.Fatalf("unexpected Fake-IP for %s: %v", name, ips)
+				}
+				return ips[0].String()
+			}
+			if ctx.Err() != nil {
+				t.Fatalf("Fake-IP %s: %v", name, err)
+			}
+			// The controller may bind before the DNS listener opens.
+			time.Sleep(25 * time.Millisecond)
 		}
-		return ips[0].String()
 	}
 	allocations := map[string]string{}
 	for cycle := 0; cycle < 4; cycle++ {

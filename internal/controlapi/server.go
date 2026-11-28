@@ -78,6 +78,8 @@ type Server struct {
 	measureProxyDelay     func(context.Context, config.Config, string, string, time.Duration) mihomo.ProxyDelayResult
 	probeConnectivity     func(context.Context, config.Config, ConnectivityTarget) ConnectivityResult
 	trafficSampler        *trafficRateSampler
+	trafficReports        *trafficReports
+	trafficSamples        trafficConnectionCache
 	gatewayStatus         func(context.Context, config.Config) (gateway.Status, error)
 	doctor                *doctorController
 	mihomoRecovery        *mihomoRecoveryController
@@ -232,6 +234,7 @@ func New(options Options) (*Server, error) {
 		measureProxyDelay:     mihomo.MeasureProxyDelay,
 		probeConnectivity:     probeConnectivityTarget,
 		trafficSampler:        newTrafficRateSampler(),
+		trafficReports:        newTrafficReports(store.Dir()),
 		gatewayStatus: func(ctx context.Context, cfg config.Config) (gateway.Status, error) {
 			return gateway.New(cfg).Status(ctx)
 		},
@@ -339,6 +342,11 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/doctor", s.auth(http.HandlerFunc(s.handleDoctor)))
 	mux.Handle("POST /api/v1/doctor", s.auth(http.HandlerFunc(s.handleDoctor)))
 	mux.Handle("GET /api/v1/diagnostics", s.auth(http.HandlerFunc(s.handleDiagnostics)))
+	mux.Handle("GET /api/v1/traffic-connections", s.auth(http.HandlerFunc(s.handleTrafficConnections)))
+	mux.Handle("GET /api/v1/traffic-report", s.auth(http.HandlerFunc(s.handleTrafficReport)))
+	mux.Handle("POST /api/v1/traffic-report", s.auth(http.HandlerFunc(s.handleTrafficReport)))
+	mux.Handle("POST /api/v1/traffic-report/stop", s.auth(http.HandlerFunc(s.handleTrafficReportStop)))
+	mux.Handle("GET /api/v1/traffic-report.csv", s.auth(http.HandlerFunc(s.handleTrafficReportCSV)))
 	mux.Handle("POST /api/v1/providers/{name}/refresh", s.auth(http.HandlerFunc(s.handleProviderRefresh)))
 	mux.Handle("GET /api/v1/operations/{id}", s.auth(http.HandlerFunc(s.handleOperation)))
 	mux.Handle("GET /api/v1/operations", s.auth(http.HandlerFunc(s.handleOperations)))
@@ -416,7 +424,7 @@ func controlConfigFrom(cfg config.Config, revision string) ControlConfig {
 	if dnsUpstream == "" {
 		dnsUpstream = config.MihomoDNSUpstream
 	}
-	storeFakeIP := cfg.Mihomo.StoreFakeIP
+	storeFakeIP, snifferEnabled := cfg.Mihomo.StoreFakeIP, cfg.Mihomo.SnifferEnabled
 	resolverMode, allowPlaintext := cfg.DNS.ResolverMode, cfg.DNS.ResolverAllowPlaintext
 	proxyEnabled, proxyTarget, useSmartDNS := cfg.DNS.ResolverProxyEnabled, cfg.DNS.ResolverProxyTarget, cfg.DNS.MihomoUseSmartDNS
 	resolverUpstreams := append([]config.ResolverUpstream{}, cfg.DNS.ResolverUpstreams...)
@@ -430,8 +438,8 @@ func controlConfigFrom(cfg config.Config, revision string) ControlConfig {
 		Gateway:          GatewayConfigInput{Mode: cfg.Gateway.Mode, Interface: cfg.Gateway.Interface, LANIP: cfg.Gateway.LANIP, LANPrefixLen: lan.PrefixLenOrDefault(cfg.Gateway.LANPrefixLen), UpstreamInterface: cfg.Gateway.UpstreamInterface},
 		DHCP:             DHCPConfigInput{Enabled: cfg.DHCP.Enabled, RangeStart: cfg.DHCP.RangeStart, RangeEnd: cfg.DHCP.RangeEnd, LeaseTime: cfg.DHCP.LeaseTime, Domain: cfg.DHCP.Domain, BypassGateway: cfg.DHCP.BypassGateway, BypassDNS: append([]string{}, cfg.DHCP.BypassDNS...)},
 		DNS:              DNSConfigInput{Listen: cfg.DNS.Listen, Upstream: dnsUpstream, IPv6: cfg.DNS.IPv6, ResolverMode: &resolverMode, ResolverUpstreams: &resolverUpstreams, ProxyNodeUpstreams: proxyNodeUpstreams, ResolverAllowPlaintext: &allowPlaintext, ResolverProxyEnabled: &proxyEnabled, ResolverProxyTarget: &proxyTarget, MihomoUseSmartDNS: &useSmartDNS},
-		Mihomo:           MihomoConfigInput{StoreFakeIP: &storeFakeIP},
-		Transparent:      TransparentConfigInput{Mode: cfg.Transparent.Mode, StrictRoute: cfg.Transparent.TUNStrictRoute, TUNIPv6: cfg.Transparent.TUNIPv6, IPv6SharedL2Ready: cfg.Transparent.IPv6SharedL2Ready},
+		Mihomo:           MihomoConfigInput{StoreFakeIP: &storeFakeIP, SnifferEnabled: &snifferEnabled},
+		Transparent:      TransparentConfigInput{Mode: cfg.Transparent.Mode, TUNStack: cfg.Transparent.TUNStack, TUNCongestion: &cfg.Transparent.TUNCongestion, StrictRoute: cfg.Transparent.TUNStrictRoute, TUNIPv6: cfg.Transparent.TUNIPv6, IPv6SharedL2Ready: cfg.Transparent.IPv6SharedL2Ready},
 		LocalSystemProxy: LocalSystemProxyConfigInput{Enabled: cfg.LocalSystemProxy.Enabled},
 		LANProxy:         &LANProxyConfigInput{Enabled: cfg.LANProxy.Enabled, SOCKSPort: cfg.LANProxy.SOCKSPort},
 		DevicePolicy:     DevicePolicyConfigInput{Enabled: cfg.DevicePolicy.File != "", ProtectedIPv4: append([]string{}, cfg.DevicePolicy.ProtectedIPv4...)},
@@ -453,6 +461,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 	defer s.sleepPrevention.Close()
 	defer s.policyWorkspaceLease.Close()
+	defer s.trafficReports.close()
 	httpServer := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	go s.monitorMihomoRecovery(ctx)
 	go s.maintainRuntimeLogs(ctx)
@@ -2115,7 +2124,11 @@ func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	paths := runtime.NewPaths(cfg)
-	connections, connectionErr := s.fetchConnections(r.Context(), cfg)
+	var connections mihomo.ConnectionsSnapshot
+	var connectionErr error
+	if r.URL.Query().Get("connections") != "0" {
+		connections, connectionErr = s.fetchConnections(r.Context(), cfg)
+	}
 	if connections.Connections == nil {
 		connections.Connections = []mihomo.Connection{}
 	}

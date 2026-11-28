@@ -277,3 +277,19 @@ html[data-theme="light"] .traffic-v3-inspector-backdrop{background:rgba(34,38,50
   line-height:1.35!important;
 }
 .traffic-v3-tabs button span{font-size:var(--ui-font-caption)!important}
+
+.traffic-v3-connection-list {
+  max-height: min(55vh, 36rem);
+  overflow: auto;
+  overflow-anchor: none;
+}
+.traffic-v3-connection-head { position: sticky; top: 0; z-index: 1; }
+.traffic-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.traffic-panel-actions label { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.traffic-panel-actions a { text-decoration: none; }
+.traffic-report-section { margin-bottom: var(--ui-space-4, 1rem); }
+.traffic-report-table { max-height: 24rem; overflow: auto; }
+.traffic-report-table table { width: 100%; min-width: 42rem; border-collapse: collapse; font-size: var(--ui-font-body); }
+.traffic-report-table th, .traffic-report-table td { padding: .5rem .65rem; border-bottom: 1px solid var(--os-border); text-align: left; overflow-wrap: anywhere; }
+.traffic-report-table th { position: sticky; top: 0; background: var(--os-surface-2); white-space: nowrap; }
+.traffic-report-table td:first-child { white-space: nowrap; }

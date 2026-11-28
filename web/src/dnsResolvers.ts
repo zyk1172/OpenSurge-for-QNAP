@@ -53,6 +53,7 @@ export function validateResolverDraft(config: ControlConfig): string | null {
   if (integration && config.dns.resolver_mode !== 'custom') return '代理查询和替换 Mihomo DNS 需要选择自定义上游。'
   if (config.dns.resolver_proxy_enabled && (!config.dns.resolver_proxy_target?.trim() || config.dns.resolver_proxy_target.length > 256 || /["\\\x00-\x1f\x7f]/.test(config.dns.resolver_proxy_target) || /^(DIRECT|REJECT|REJECT-DROP|REJECT-TINYGIF|PASS|COMPATIBLE|GLOBAL)$/i.test(config.dns.resolver_proxy_target.trim()))) return '请选择代理节点或策略组作为 DNS 出口。'
   if (config.dns.resolver_mode === 'custom' && !upstreams.length) return '自定义上游至少需要填写一个 DNS。'
+  if (!config.dns.resolver_proxy_enabled && upstreams.some(upstream => upstream.proxy_route === 'proxy')) return '关闭 DNS 代理前，请将使用代理的上游改为「跟随全局」或「始终直连」。'
   const resolverError = validateUpstreams(config, upstreams, false)
   if (resolverError) return resolverError
   if (integration && !nodeUpstreams.length) return '请单独配置至少一个能直连的加密代理节点 DNS，再保存设置。'

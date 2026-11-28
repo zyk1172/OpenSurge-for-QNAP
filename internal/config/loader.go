@@ -242,6 +242,12 @@ func applyValue(cfg *Config, section, key, value string) error {
 		cfg.Mihomo.ProfileSourceDigest = value
 	case "mihomo.profile_overlay_digest":
 		cfg.Mihomo.ProfileOverlayDigest = value
+	case "mihomo.sniffer_enabled":
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return fmt.Errorf("mihomo.sniffer_enabled must be a boolean")
+		}
+		cfg.Mihomo.SnifferEnabled = enabled
 	case "mihomo.store_fake_ip":
 		enabled, err := strconv.ParseBool(value)
 		if err != nil {
@@ -340,6 +346,8 @@ func applyValue(cfg *Config, section, key, value string) error {
 		cfg.Transparent.TUNDevice = value
 	case "transparent.tun_stack":
 		cfg.Transparent.TUNStack = strings.ToLower(value)
+	case "transparent.tun_congestion_controller":
+		cfg.Transparent.TUNCongestion = strings.ToLower(value)
 	case "transparent.tun_auto_route":
 		enabled, err := strconv.ParseBool(value)
 		if err != nil {

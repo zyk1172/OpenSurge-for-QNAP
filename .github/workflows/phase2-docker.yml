@@ -150,16 +150,16 @@ jobs:
         run: |
           git init /tmp/opensurge-mihomo-src
           git -C /tmp/opensurge-mihomo-src remote add origin https://github.com/MetaCubeX/mihomo.git
-          git -C /tmp/opensurge-mihomo-src fetch --depth=1 origin refs/tags/v1.19.33
+          git -C /tmp/opensurge-mihomo-src fetch --depth=1 origin refs/tags/v1.19.34
           git -C /tmp/opensurge-mihomo-src checkout --detach FETCH_HEAD
-          test "$(git -C /tmp/opensurge-mihomo-src rev-parse HEAD)" = "3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8"
-          GOOS=linux GOARCH=amd64 sh scripts/build-nas-mihomo.sh /tmp/opensurge-mihomo-src /tmp/opensurge-mihomo 1.19.33
+          test "$(git -C /tmp/opensurge-mihomo-src rev-parse HEAD)" = "0455d0d28c4526937380505153e65a843d8612e8"
+          GOOS=linux GOARCH=amd64 sh scripts/build-nas-mihomo.sh /tmp/opensurge-mihomo-src /tmp/opensurge-mihomo 1.19.34
           sudo install -Dm0755 /tmp/opensurge-mihomo /usr/local/bin/mihomo
-      - name: Verify pinned core Fake-IP allocation survives live reload
+      - name: Verify pinned core Fake-IP reload and domain sniffing
         env:
           OPEN_SURGE_MIHOMO_CORE_TESTS: '1'
           OPEN_SURGE_MIHOMO_INTEGRATION_BIN: /usr/local/bin/mihomo
-        run: go test -v ./internal/mihomo -run '^TestPinnedCorePreservesFakeIPAcrossReload$' -count=1
+        run: go test -v ./internal/mihomo -run '^TestPinnedCore(PreservesFakeIPAcrossReload|SnifferPreservesDestination)$' -count=1
       - name: Compile integration test binaries before entering namespaces
         run: |
           go test -c -o /tmp/opensurge-linux-network.test ./internal/platform/linux

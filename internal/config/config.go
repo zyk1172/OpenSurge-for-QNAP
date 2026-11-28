@@ -90,6 +90,7 @@ type MihomoConfig struct {
 	ProfileSourceDigest  string
 	ProfileOverlayDigest string
 	StoreFakeIP          bool
+	SnifferEnabled       bool
 	MixedPort            int
 	RedirPort            int
 	APIAddr              string
@@ -179,6 +180,7 @@ type TransparentConfig struct {
 	Mode                   string
 	TUNDevice              string
 	TUNStack               string
+	TUNCongestion          string
 	TUNAutoRoute           bool
 	TUNAutoDetectInterface bool
 	TUNStrictRoute         bool

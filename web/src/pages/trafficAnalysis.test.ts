@@ -8,6 +8,7 @@ import {
   detectTrafficIssues,
   mergeTrafficHistory,
   normalizeTrafficConnection,
+  newestConnectionsFirst,
   recordMatchesFilter,
 } from './trafficAnalysis'
 
@@ -42,6 +43,18 @@ describe('traffic analysis helpers', () => {
     expect(record.rule_payload).toBe('example.com')
     expect(record.chains).toEqual(['HK', 'Proxy'])
     expect(record.process).toBe('curl')
+  })
+
+  it('orders live connections by their actual start even when all are polled together', () => {
+    const old = { ...connection('old', 'old.example', 'Match', '', ['DIRECT']), start: '2026-09-12T06:39:00+02:00' }
+    const latest = { ...connection('new', 'new.example', 'Match', '', ['DIRECT'], { sniffHost: 'sniffed.example' }), start: '2026-09-12T04:39:01Z' }
+    expect(newestConnectionsFirst([old, latest]).map(record => record.host)).toEqual(['sniffed.example', 'old.example'])
+  })
+
+  it('preserves the order of core timestamps within a millisecond', () => {
+    const first = { ...connection('a', 'older.example', 'Match', '', ['DIRECT']), start: '2026-09-12T04:39:01.000001Z' }
+    const second = { ...connection('b', 'newer.example', 'Match', '', ['DIRECT']), start: '2026-09-12T04:39:01.000002Z' }
+    expect(newestConnectionsFirst([first, second]).map(record => record.id)).toEqual(['b', 'a'])
   })
 
   it('updates an existing live connection instead of duplicating samples', () => {

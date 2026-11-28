@@ -1448,6 +1448,7 @@ export const englishMessages: Record<string, string> = {
   '腾讯 DNSPod': 'Tencent DNSPod',
   '代理查询和替换 Mihomo DNS 需要选择自定义上游。': 'Proxy queries and Mihomo DNS replacement require custom upstreams.',
   '请选择代理节点或策略组作为 DNS 出口。': 'Choose a proxy node or policy group for DNS queries.',
+  '关闭 DNS 代理前，请将使用代理的上游改为「跟随全局」或「始终直连」。': 'Before turning off the DNS proxy, change upstreams that use it to follow the global setting or connect directly.',
   '代理查询支持 DoH、DoT 和 TCP DNS；请将 UDP 上游改为加密或 TCP 上游。': 'Proxy queries support DoH, DoT and TCP DNS. Replace UDP upstreams with encrypted or TCP upstreams.',
   '启用 Mihomo 接入时，DoH 地址不能带查询参数。': 'DoH URLs cannot include query parameters when Mihomo integration is enabled.',
   '至少添加一个加密上游，用于独立解析代理节点域名，避免解析循环。': 'Add at least one encrypted upstream to resolve proxy node hostnames independently and avoid DNS loops.',

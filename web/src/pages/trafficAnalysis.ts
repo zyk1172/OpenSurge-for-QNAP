@@ -95,7 +95,9 @@ export function normalizeTrafficConnection(connection: DiagnosticConnection, now
   const metadata = connection.metadata ?? {}
   const enriched = connection as DiagnosticConnection & { start?: string; rule_payload?: string; rulePayload?: string }
   const start = typeof enriched.start === 'string' ? enriched.start : ''
-  const host = metadataString(metadata, 'host', 'dnsModeHost', 'sniffHost')
+  const reportedHost = metadataString(metadata, 'host', 'dnsModeHost')
+  const sniffedHost = metadataString(metadata, 'sniffHost')
+  const host = sniffedHost || reportedHost
   return {
     key: `${connection.id}|${start}`,
     id: connection.id,
@@ -116,6 +118,16 @@ export function normalizeTrafficConnection(connection: DiagnosticConnection, now
     upload: Number.isFinite(connection.upload) ? connection.upload : 0,
     download: Number.isFinite(connection.download) ? connection.download : 0,
   }
+}
+
+export function newestConnectionsFirst(records: TrafficRecord[]): TrafficRecord[] {
+  return records.map(record => {
+    const fraction = /\.(\d{4,})(?:Z|[+-]\d{2}:\d{2})$/i.exec(record.start)?.[1] ?? ''
+    return { record, milliseconds: Date.parse(record.start) || 0, remainder: Number(fraction.slice(3, 9).padEnd(6, '0')) }
+  }).sort((left, right) => right.milliseconds - left.milliseconds
+    || right.remainder - left.remainder
+    || left.record.key.localeCompare(right.record.key)
+  ).map(entry => entry.record)
 }
 
 export function mergeTrafficHistory(previous: TrafficRecord[], current: TrafficRecord[], now = Date.now(), limit = 3000): TrafficRecord[] {

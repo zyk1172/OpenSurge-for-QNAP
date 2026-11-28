@@ -1,4 +1,4 @@
-import type { APIError, ConfigFile, ConnectionRefreshResult, ConnectivityResponse, ControlConfig, DevicePolicyDocument, DevicesResponse, DeviceTraffic, Diagnostics, DoctorRunStatus, GatewayPlan, LocalRouting, LocalRoutingMode, NetworkDefaults, NetworkInterfacesResponse, Operation, Overview, PolicySet, PolicyWorkspaceRequest, PolicyWorkspaceSnapshot, ProfileOverlay, ProfileOverlayDocument, ProfileOverlayPreview, ProxyGroup, ProxyHealthSnapshot, ProxyHealthTestResponse, SleepPreventionStatus, Source, SourceSnapshotFile, TailscaleDiscoveryResponse, TailscaleResponse, TailscaleUpdate, UIPreferences, HostHostsSync } from './types'
+import type { APIError, ConfigFile, ConnectionRefreshResult, ConnectivityResponse, ControlConfig, DevicePolicyDocument, DevicesResponse, DeviceTraffic, Diagnostics, DoctorRunStatus, GatewayPlan, LocalRouting, LocalRoutingMode, NetworkDefaults, NetworkInterfacesResponse, Operation, Overview, PolicySet, PolicyWorkspaceRequest, PolicyWorkspaceSnapshot, ProfileOverlay, ProfileOverlayDocument, ProfileOverlayPreview, ProxyGroup, ProxyHealthSnapshot, ProxyHealthTestResponse, SleepPreventionStatus, Source, SourceSnapshotFile, TailscaleDiscoveryResponse, TailscaleResponse, TailscaleUpdate, UIPreferences, HostHostsSync, TrafficConnections, TrafficReport, TrafficReportStatus } from './types'
 import { getOperation, markOperationConnection, operationStatusUnknownMessage, recordOperation } from './operations'
 import { t } from './i18n'
 
@@ -169,6 +169,11 @@ export const api = {
   doctorStatus: () => request<DoctorRunStatus>('/api/v1/doctor'),
   runDoctor: () => request<DoctorRunStatus>('/api/v1/doctor', { method: 'POST' }),
   diagnostics: () => request<Diagnostics>('/api/v1/diagnostics'),
+  trafficDiagnostics: () => request<Diagnostics>('/api/v1/diagnostics?connections=0'),
+  trafficConnections: () => request<TrafficConnections>('/api/v1/traffic-connections'),
+  trafficReport: () => request<TrafficReport | null>('/api/v1/traffic-report'),
+  startTrafficReport: (minutes: number) => request<TrafficReportStatus>('/api/v1/traffic-report', { method: 'POST', body: JSON.stringify({ minutes }) }),
+  stopTrafficReport: async (startedAt: string) => { await controlResponse(`/api/v1/traffic-report/stop?started_at=${encodeURIComponent(startedAt)}`, { method: 'POST' }) },
 }
 
 class OperationStatusUnknownError extends Error {

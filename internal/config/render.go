@@ -55,6 +55,7 @@ mihomo:
   profile_source_digest: %s
   profile_overlay_digest: %s
   store_fake_ip: %t
+  sniffer_enabled: %t
   mixed_port: %d
   redir_port: %d
   api_addr: %s
@@ -87,6 +88,7 @@ transparent:
   mode: %s
   tun_device: %s
   tun_stack: %s
+  tun_congestion_controller: %s
   tun_auto_route: %t
   tun_auto_detect_interface: %t
   tun_strict_route: %t
@@ -119,12 +121,12 @@ runtime:
 		q(cfg.DHCP.Binary), cfg.DHCP.Enabled, q(cfg.DHCP.RangeStart), q(cfg.DHCP.RangeEnd), q(cfg.DHCP.LeaseTime), q(cfg.DHCP.Domain), q(cfg.DHCP.BypassGateway), q(strings.Join(cfg.DHCP.BypassDNS, ",")),
 		q(cfg.DevicePolicy.File), q(strings.Join(cfg.DevicePolicy.ProtectedIPv4, ",")),
 		q(cfg.DNS.Listen), cfg.DNS.Port, q(cfg.DNS.Upstream), cfg.DNS.IPv6, q(cfg.DNS.ResolverMode), q(renderResolverUpstreams(cfg.DNS.ResolverUpstreams)), q(renderResolverUpstreams(cfg.DNS.ProxyNodeUpstreams)), cfg.DNS.ResolverAllowPlaintext, cfg.DNS.ResolverProxyEnabled, q(cfg.DNS.ResolverProxyTarget), cfg.DNS.MihomoUseSmartDNS,
-		q(cfg.Mihomo.Binary), q(cfg.Mihomo.Config), q(cfg.Mihomo.ProfileMode), q(cfg.Mihomo.Profile), q(cfg.Mihomo.ProfileSourceDigest), q(cfg.Mihomo.ProfileOverlayDigest), cfg.Mihomo.StoreFakeIP, cfg.Mihomo.MixedPort, cfg.Mihomo.RedirPort, q(cfg.Mihomo.APIAddr), q(cfg.Mihomo.Secret),
+		q(cfg.Mihomo.Binary), q(cfg.Mihomo.Config), q(cfg.Mihomo.ProfileMode), q(cfg.Mihomo.Profile), q(cfg.Mihomo.ProfileSourceDigest), q(cfg.Mihomo.ProfileOverlayDigest), cfg.Mihomo.StoreFakeIP, cfg.Mihomo.SnifferEnabled, cfg.Mihomo.MixedPort, cfg.Mihomo.RedirPort, q(cfg.Mihomo.APIAddr), q(cfg.Mihomo.Secret),
 		cfg.Tailscale.Enabled, q(cfg.Tailscale.DisplayName), q(cfg.Tailscale.Hostname), q(cfg.Tailscale.ControlURL), q(cfg.Tailscale.AuthKeyFile), q(cfg.Tailscale.StateDir), cfg.Tailscale.AcceptRoutes,
 		q(strings.Join(cfg.Tailscale.MagicDNSSuffixes, ",")), q(strings.Join(cfg.Tailscale.PeerCIDRs, ",")), q(strings.Join(cfg.Tailscale.SubnetRoutes, ",")), cfg.Tailscale.AllowMac, cfg.Tailscale.AllowAllDevices,
 		q(strings.Join(cfg.Tailscale.AllowedDevices, ",")), q(cfg.Tailscale.ExitNode), cfg.Tailscale.ExitNodeAllowLANAccess,
 		q(cfg.Transparent.NFTTableName), cfg.Transparent.FwMark, cfg.Transparent.RouteTableID, cfg.Transparent.RouteRulePriority,
-		q(cfg.Transparent.Mode), q(cfg.Transparent.TUNDevice), q(cfg.Transparent.TUNStack), cfg.Transparent.TUNAutoRoute, cfg.Transparent.TUNAutoDetectInterface, cfg.Transparent.TUNStrictRoute,
+		q(cfg.Transparent.Mode), q(cfg.Transparent.TUNDevice), q(cfg.Transparent.TUNStack), q(cfg.Transparent.TUNCongestion), cfg.Transparent.TUNAutoRoute, cfg.Transparent.TUNAutoDetectInterface, cfg.Transparent.TUNStrictRoute,
 		q(cfg.Transparent.TUNIPv6), cfg.Transparent.IPv6SharedL2Ready, q(cfg.Transparent.IPv6PacketBrokerBinary), cfg.Transparent.IPv6PacketMTU,
 		cfg.LocalSystemProxy.Enabled,
 		cfg.LANProxy.Enabled, cfg.LANProxy.SOCKSPort,

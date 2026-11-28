@@ -630,6 +630,15 @@ func applyControlConfig(configPath, revision string, payload []byte) (string, er
 	if input.Mihomo.StoreFakeIP != nil {
 		cfg.Mihomo.StoreFakeIP = *input.Mihomo.StoreFakeIP
 	}
+	if input.Mihomo.SnifferEnabled != nil {
+		cfg.Mihomo.SnifferEnabled = *input.Mihomo.SnifferEnabled
+	}
+	if input.Transparent.TUNStack != "" {
+		cfg.Transparent.TUNStack = input.Transparent.TUNStack
+	}
+	if input.Transparent.TUNCongestion != nil {
+		cfg.Transparent.TUNCongestion = *input.Transparent.TUNCongestion
+	}
 	cfg.Transparent.Mode = input.Transparent.Mode
 	cfg.Transparent.TUNStrictRoute = input.Transparent.StrictRoute
 	cfg.Transparent.TUNIPv6 = input.Transparent.TUNIPv6

@@ -399,6 +399,19 @@ describe('SmartDNS custom upstream settings', () => {
     expect(api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ dns: expect.objectContaining({ resolver_upstreams: upstreams, proxy_node_upstreams: [{ address: 'https://dns.alidns.com/dns-query', bootstrap_ipv4: '223.5.5.5' }] }) }))
     expect(screen.queryByText('配置已保存。')).toBeNull()
   })
+  it('keeps the gateway running when a saved upstream still requires the disabled DNS proxy', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.config).mockResolvedValue({ ...config, dns: {
+      ...config.dns, resolver_mode: 'custom', resolver_proxy_enabled: true, resolver_proxy_target: '节点选择',
+      resolver_upstreams: [{ address: 'https://dns.google/dns-query', bootstrap_ipv4: '8.8.8.8', proxy_route: 'proxy' }],
+    } })
+    render(<QNAPNetworkPage overview={{ ...overview, status: { ...overview.status, gateway: 'running' } }} onChanged={async () => {}} onNotify={() => {}} />)
+    await user.click(await screen.findByRole('switch', { name: '上游 DNS 查询经过 OpenSurge 代理' }))
+    await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
+    await screen.findByText('关闭 DNS 代理前，请将使用代理的上游改为「跟随全局」或「始终直连」。')
+    expect(api.gateway).not.toHaveBeenCalled()
+    expect(api.saveConfig).not.toHaveBeenCalled()
+  })
   it('rejects an empty DNS proxy target before stopping the gateway', async () => {
     const user = userEvent.setup()
     render(<QNAPNetworkPage overview={{ ...overview, status: { ...overview.status, gateway: 'running' } }} onChanged={async () => {}} onNotify={() => {}} />)

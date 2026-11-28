@@ -101,6 +101,18 @@ export const qnapHostEnglishMessages: Record<string, string> = {
   '仅开放独立 SOCKS listener，不暴露内部 mixed-port': 'Expose only a dedicated SOCKS listener without exposing the internal mixed port',
   'LAN SOCKS 端口': 'LAN SOCKS port',
   '启用后，局域网客户端可使用 SOCKS5；使用 socks5h 时域名也交给代理端解析。': 'When enabled, LAN clients can use SOCKS5. With socks5h, hostname resolution is also delegated to the proxy.',
+  '域名嗅探': 'Domain sniffing',
+  '从 HTTP、TLS 和 QUIC 补充可识别的域名用于分流，保留原始目标地址。': 'Use recognizable domains from HTTP, TLS and QUIC to match rules while preserving original destinations.',
+  'TUN 协议栈': 'TUN stack',
+  'Mixed（默认）': 'Mixed (default)',
+  'MIPS（实验性）': 'MIPS (experimental)',
+  'MIPS 为实验性用户态协议栈。': 'MIPS is an experimental userspace stack.',
+  'TCP 拥塞控制': 'TCP congestion control',
+  '内核默认': 'Core default',
+  '仅对 MIPS 协议栈生效。': 'Applies to the MIPS stack.',
+  'Hosts 与 DNS': 'Hosts and DNS',
+  '以下解析配置指向 Mihomo 自身的 DNS 监听地址，可能导致循环。': 'These resolver settings point to Mihomo’s own DNS listener and may create a loop.',
+  '内核运行参数保存后校验失败，请重新读取配置。': 'Core settings could not be verified after saving. Reload the configuration.',
 }
 
 registerEnglishMessages(qnapHostEnglishMessages)

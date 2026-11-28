@@ -18,15 +18,15 @@ import (
 const maxProfileOverlaySize = 2 << 20
 
 type profileOverlayHostsResponse struct {
-	SchemaVersion    int    `json:"schema_version"`
-	Revision         string `json:"revision"`
-	Enabled          bool   `json:"enabled"`
-	UseHosts         bool   `json:"use_hosts"`
-	UseSystemHosts   bool   `json:"use_system_hosts"`
-	StandardHosts    string `json:"standard_hosts"`
-	NativeHostsYAML  string `json:"native_hosts_yaml"`
-	Desired          bool   `json:"desired"`
-	Applied          bool   `json:"applied"`
+	SchemaVersion   int    `json:"schema_version"`
+	Revision        string `json:"revision"`
+	Enabled         bool   `json:"enabled"`
+	UseHosts        bool   `json:"use_hosts"`
+	UseSystemHosts  bool   `json:"use_system_hosts"`
+	StandardHosts   string `json:"standard_hosts"`
+	NativeHostsYAML string `json:"native_hosts_yaml"`
+	Desired         bool   `json:"desired"`
+	Applied         bool   `json:"applied"`
 }
 
 type profileOverlayHostsUpdateRequest struct {
@@ -247,8 +247,15 @@ func (s *Server) handleSourcePreview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, "profile_overlay_preview_failed", err.Error())
 		return
 	}
+	dnsPreview, dnsSelfReferences, err := effectiveDNSPreview(final)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "profile_overlay_preview_failed", err.Error())
+		return
+	}
 	effectiveInventory := inventoryFromInspection(composition.Inspection)
 	writeJSON(w, http.StatusOK, ProfileOverlayPreview{
+		EffectiveDNSYAML:     dnsPreview,
+		DNSSelfReferences:    dnsSelfReferences,
 		SchemaVersion:        SchemaVersion,
 		SourceID:             source.ID,
 		SourceYAML:           string(sourceData),

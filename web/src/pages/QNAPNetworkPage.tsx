@@ -194,6 +194,11 @@ export function QNAPNetworkPage({
         nodeUpstreams: (cfg.dns.proxy_node_upstreams || []).map(upstream => ({ address: upstream.address.trim(), bootstrap_ipv4: upstream.bootstrap_ipv4?.trim() || '' })),
       })
       if (resolverSnapshot(ipv4OnlyDraft) !== resolverSnapshot(reread)) throw new Error(t('上游 DNS 保存后校验失败，请重新读取配置。'))
+      if (Boolean(ipv4OnlyDraft.mihomo.sniffer_enabled) !== Boolean(reread.mihomo.sniffer_enabled)
+        || (ipv4OnlyDraft.transparent.tun_stack ?? 'mixed') !== (reread.transparent.tun_stack ?? 'mixed')
+        || (ipv4OnlyDraft.transparent.tun_congestion_controller ?? '') !== (reread.transparent.tun_congestion_controller ?? '')) {
+        throw new Error(t('内核运行参数保存后校验失败，请重新读取配置。'))
+      }
       setDraft(reread)
 
       if (stoppedForSave) {
@@ -509,6 +514,32 @@ export function QNAPNetworkPage({
           <Switch label="Store fake-ip" checked={draft.mihomo.store_fake_ip} disabled={busy} onChange={checked => patch({ mihomo: { ...draft.mihomo, store_fake_ip: checked } })} />
           <small className="qnap-runtime-note">{t('持久化 fake-ip 映射')}</small>
         </article>
+        <article className="ui-card qnap-runtime-card">
+          <strong className="qnap-runtime-title">{t('域名嗅探')}</strong>
+          <Switch label={t('域名嗅探')} checked={draft.mihomo.sniffer_enabled ?? false} disabled={busy} onChange={checked => patch({ mihomo: { ...draft.mihomo, sniffer_enabled: checked } })} />
+          <small className="qnap-runtime-note">{t('从 HTTP、TLS 和 QUIC 补充可识别的域名用于分流，保留原始目标地址。')}</small>
+        </article>
+        <article className="ui-card qnap-runtime-card">
+          <strong className="qnap-runtime-title">{t('TUN 协议栈')}</strong>
+          <select aria-label={t('TUN 协议栈')} value={draft.transparent.tun_stack ?? 'mixed'} disabled={busy || draft.transparent.mode !== 'tun'} onChange={event => patch({ transparent: { ...draft.transparent, tun_stack: event.target.value as typeof draft.transparent.tun_stack } })}>
+            <option value="mixed">{t('Mixed（默认）')}</option>
+            <option value="mips">{t('MIPS（实验性）')}</option>
+            <option value="system">System</option>
+            <option value="gvisor">gVisor</option>
+          </select>
+          <small className="qnap-runtime-note">{t('MIPS 为实验性用户态协议栈。')}</small>
+        </article>
+        {draft.transparent.tun_stack === 'mips' && <article className="ui-card qnap-runtime-card">
+          <strong className="qnap-runtime-title">{t('TCP 拥塞控制')}</strong>
+          <select aria-label={t('TCP 拥塞控制')} value={draft.transparent.tun_congestion_controller ?? ''} disabled={busy} onChange={event => patch({ transparent: { ...draft.transparent, tun_congestion_controller: event.target.value as typeof draft.transparent.tun_congestion_controller } })}>
+            <option value="">{t('内核默认')}</option>
+            <option value="cubic">CUBIC</option>
+            <option value="reno">Reno</option>
+            <option value="bbr">BBR</option>
+            <option value="bbr3">BBRv3</option>
+          </select>
+          <small className="qnap-runtime-note">{t('仅对 MIPS 协议栈生效。')}</small>
+        </article>}
         <article className="ui-card qnap-runtime-card">
           <strong className="qnap-runtime-title">TUN strict-route</strong>
           <Switch label="TUN strict-route" checked={draft.transparent.strict_route} disabled title="QNAP 的 Linux 路由由 OpenSurge 管理，Mihomo auto-route 被强制禁用；此开关无路由控制效果。" />

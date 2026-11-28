@@ -5,7 +5,7 @@ import { parseProxyShareLinks, type ProxyShareLinkError } from '../proxyShareLin
 import type { ProfileOverlay, ProfileOverlayDocument, ProfileOverlayPreview, Source, HostHostsSync } from '../types'
 
 type EditorMode = 'guided' | 'yaml'
-type PreviewTab = 'changes' | 'source' | 'overlay' | 'effective' | 'final'
+type PreviewTab = 'changes' | 'source' | 'overlay' | 'effective' | 'dns' | 'final'
 
 const nativeHostsBegin = '# >>> OPENSURGE NATIVE MIHOMO HOSTS >>>'
 const nativeHostsEnd = '# <<< OPENSURGE NATIVE MIHOMO HOSTS <<<'
@@ -38,6 +38,7 @@ export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: Pr
   // Imported snapshots can remain in the library as optional drafts. They do
   // not become the composition base until one is desired/applied.
   const standalone = !sources.some(source => source.desired || source.applied)
+  const previewableSources = sources.filter(source => source.kind === 'mihomo_profile' && source.valid)
   const compatible = sources.filter(source => source.overlay_compatible !== false).length
   const expertOperations = document ? expertOperationCount(document) : 0
 
@@ -198,10 +199,9 @@ export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: Pr
           <div className="compatibility-chips">{standalone ? <span className="ok">✓ {t('无需导入来源')}</span> : sources.map(source => <span key={source.id} className={source.overlay_compatible === false ? 'bad' : 'ok'} title={source.overlay_validation ? t(source.overlay_validation) : undefined}>{source.overlay_compatible === false ? '!' : '✓'} {source.name}</span>)}</div>
         </div>
 
-        {standalone
-          ? <div className="overlay-preview-row standalone"><div><strong>{t('最终配置预览')}</strong><small>{t('策略页会加载真实合成配置，可直接选择节点并检测延迟；直接启动也会先生成并校验同一配置。')}</small></div><a className={dirty ? 'disabled' : ''} aria-disabled={dirty} href={dirty ? undefined : '/policies'}>{t('前往策略页预览')}</a>{dirty ? <small>{t('请先保存草稿，再预览或启动这份配置。')}</small> : <small>{t('无需先导入 mihomo YAML；策略页不是启动前置步骤。')}</small>}</div>
-          : <div className="overlay-preview-row">
-              <label>{t('最终配置预览')}<select aria-label={t('选择要预览的来源')} value={previewSource} onChange={event => setPreviewSource(event.target.value)}><option value="">{t('选择一个来源')}</option>{sources.map(source => <option key={source.id} value={source.id}>{source.name}{source.overlay_compatible === false ? t(' · 存在冲突') : ''}</option>)}</select></label>
+        {standalone && <div className="overlay-preview-row standalone"><div><strong>{t('最终配置预览')}</strong><small>{t('策略页会加载真实合成配置，可直接选择节点并检测延迟；直接启动也会先生成并校验同一配置。')}</small></div><a className={dirty ? 'disabled' : ''} aria-disabled={dirty} href={dirty ? undefined : '/policies'}>{t('前往策略页预览')}</a>{dirty ? <small>{t('请先保存草稿，再预览或启动这份配置。')}</small> : <small>{t('无需先导入 mihomo YAML；策略页不是启动前置步骤。')}</small>}</div>}
+        {previewableSources.length > 0 && <div className="overlay-preview-row">
+              <label>{t('最终配置预览')}<select aria-label={t('选择要预览的来源')} value={previewSource} onChange={event => setPreviewSource(event.target.value)}><option value="">{t('选择一个来源')}</option>{previewableSources.map(source => <option key={source.id} value={source.id}>{source.name}{source.overlay_compatible === false ? t(' · 存在冲突') : ''}</option>)}</select></label>
               <button type="button" disabled={busy || !previewSource || dirty} onClick={() => void openPreview()}>{t('查看组合结果')}</button>
               {dirty ? <small>{t('保存草稿后才能生成权威预览。')}</small> : <small>{t('预览包含原始来源、附加层、有效来源和 OpenSurge 最终配置。')}</small>}
             </div>}
@@ -339,8 +339,46 @@ function ProfileOverlayPreviewDialog({ preview, tab, onTabChange, onClose }: { p
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [onClose])
-  const content = tab === 'source' ? preview.source_yaml : tab === 'overlay' ? preview.overlay_yaml : tab === 'effective' ? preview.effective_profile_yaml : preview.final_mihomo_yaml
-  return <dialog className="profile-overlay-preview-dialog" open aria-modal="true" aria-labelledby="overlay-preview-title"><header><div><small>COMPOSITION PREVIEW</small><h2 id="overlay-preview-title">{t('最终配置预览')}</h2><p>{t(preview.validation)}</p></div><button type="button" autoFocus aria-label={t('关闭最终配置预览')} onClick={onClose}>×</button></header><nav aria-label={t('配置预览层级')}><button type="button" className={tab === 'changes' ? 'active' : ''} onClick={() => onTabChange('changes')}>{t('变化摘要')}</button><button type="button" className={tab === 'source' ? 'active' : ''} onClick={() => onTabChange('source')}>{t('原始来源')}</button><button type="button" className={tab === 'overlay' ? 'active' : ''} onClick={() => onTabChange('overlay')}>{t('附加配置')}</button><button type="button" className={tab === 'effective' ? 'active' : ''} onClick={() => onTabChange('effective')}>{t('有效来源')}</button><button type="button" className={tab === 'final' ? 'active' : ''} onClick={() => onTabChange('final')}>{t('最终 mihomo')}</button></nav>{tab === 'changes' ? <div className="overlay-preview-changes"><OverlayMetric value={`+${preview.diff.proxies_added.length}/-${preview.diff.proxies_removed.length}`} label="节点" /><OverlayMetric value={`+${preview.diff.groups_added.length}/-${preview.diff.groups_removed.length}`} label="策略组" /><OverlayMetric value={signed(preview.diff.rule_count_delta)} label="规则" /><OverlayMetric value={preview.effective_inventory.rule_count} label="最终规则数" /><div><strong>{t('组合顺序')}</strong><p>{t('OpenSurge 系统与设备规则 → 高优先级自定义规则 → 订阅规则 → 专家低优先级规则 → 最终 MATCH')}</p></div></div> : <pre tabIndex={0}>{content}</pre>}<footer><span>{t('预览可能包含节点参数，仅通过本机认证控制面展示。')}</span><button type="button" onClick={onClose}>{t('完成')}</button></footer></dialog>
+  const tabs: Array<{ key: PreviewTab; label: string }> = [
+    { key: 'changes', label: '变化摘要' },
+    { key: 'source', label: '原始来源' },
+    { key: 'overlay', label: '附加配置' },
+    { key: 'effective', label: '有效来源' },
+    { key: 'dns', label: 'Hosts 与 DNS' },
+    { key: 'final', label: '最终 mihomo' },
+  ]
+  const content = {
+    changes: '',
+    source: preview.source_yaml,
+    overlay: preview.overlay_yaml,
+    effective: preview.effective_profile_yaml,
+    dns: preview.effective_dns_yaml,
+    final: preview.final_mihomo_yaml,
+  }
+  return <dialog className="profile-overlay-preview-dialog" open aria-modal="true" aria-labelledby="overlay-preview-title">
+    <header>
+      <div><small>COMPOSITION PREVIEW</small><h2 id="overlay-preview-title">{t('最终配置预览')}</h2><p>{t(preview.validation)}</p></div>
+      <button type="button" autoFocus aria-label={t('关闭最终配置预览')} onClick={onClose}>×</button>
+    </header>
+    <nav aria-label={t('配置预览层级')}>
+      {tabs.filter(item => item.key !== 'dns' || preview.effective_dns_yaml).map(item => <button
+        key={item.key} type="button" className={tab === item.key ? 'active' : ''} onClick={() => onTabChange(item.key)}
+      >{t(item.label)}</button>)}
+    </nav>
+    {tab === 'changes' ? <div className="overlay-preview-changes">
+      <OverlayMetric value={`+${preview.diff.proxies_added.length}/-${preview.diff.proxies_removed.length}`} label="节点" />
+      <OverlayMetric value={`+${preview.diff.groups_added.length}/-${preview.diff.groups_removed.length}`} label="策略组" />
+      <OverlayMetric value={signed(preview.diff.rule_count_delta)} label="规则" />
+      <OverlayMetric value={preview.effective_inventory.rule_count} label="最终规则数" />
+      <div><strong>{t('组合顺序')}</strong><p>{t('OpenSurge 系统与设备规则 → 高优先级自定义规则 → 订阅规则 → 专家低优先级规则 → 最终 MATCH')}</p></div>
+    </div> : <>
+      {tab === 'dns' && Boolean(preview.dns_self_references?.length) && <p className="notice warn">
+        {t('以下解析配置指向 Mihomo 自身的 DNS 监听地址，可能导致循环。')} <code>{preview.dns_self_references?.join(', ')}</code>
+      </p>}
+      <pre tabIndex={0}>{content[tab]}</pre>
+    </>}
+    <footer><span>{t('预览可能包含节点参数，仅通过本机认证控制面展示。')}</span><button type="button" onClick={onClose}>{t('完成')}</button></footer>
+  </dialog>
 }
 
 function shareLinkErrorMessage(error: ProxyShareLinkError) {
