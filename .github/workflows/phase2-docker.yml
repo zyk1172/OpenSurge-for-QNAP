@@ -382,8 +382,14 @@ jobs:
             sleep 1
           done
 
-          docker exec opensurge-ci-recreated grep -q 'lan_ip: "10.55.0.2"' /data/config/opensurge.yaml
-          docker exec opensurge-ci-recreated grep -q 'lan_cidr: "10.55.0.0/24"' /data/config/opensurge.yaml
+          recreated_config="$(docker exec opensurge-ci-recreated curl -fsS http://127.0.0.1:8080/api/v1/config)"
+          applied_revision="$(jq -er .config_revision /tmp/opensurge-runtime-operation.json)"
+          printf '%s\n' "$recreated_config" | jq -e --arg revision "$applied_revision" '
+            .revision == $revision and
+            .gateway.lan_ip == "10.55.0.2" and
+            .gateway.lan_prefix_len == 24 and
+            .gateway.interface == "eth0"
+          ' >/dev/null
           docker exec opensurge-ci-recreated grep -q 'upstream_gateway: "10.55.0.1"' /data/config/opensurge.yaml
           docker exec opensurge-ci-recreated test ! -e /data/web-auth/admin.json
           docker exec opensurge-ci-recreated curl -fsS http://127.0.0.1:8080/api/v1/overview >/dev/null
