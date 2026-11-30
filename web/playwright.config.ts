@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   workers: 2,
   use: {
-    ...devices['Desktop Chrome'],
+    ...devices[process.env.OPENSURGE_TEST_BROWSER === 'webkit' ? 'Desktop Safari' : 'Desktop Chrome'],
     baseURL,
     reducedMotion: 'reduce',
     screenshot: 'only-on-failure',
