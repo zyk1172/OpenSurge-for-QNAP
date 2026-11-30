@@ -11,7 +11,6 @@ export default defineConfig({
   use: {
     ...devices['Desktop Chrome'],
     baseURL,
-    channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || undefined,
     reducedMotion: 'reduce',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',

@@ -1962,6 +1962,8 @@ html[data-product-target="qnap"] .workspace-canvas :is(.section-title,.ui-sectio
   gap:var(--ui-grid-gap);
   align-items:stretch;
 }
+.ui-card-grid--pair,
+.ui-card-grid--settings{grid-auto-rows:1fr}
 .ui-card-grid > *{min-width:0}
 .ui-metric-card,
 .ui-setting-card,

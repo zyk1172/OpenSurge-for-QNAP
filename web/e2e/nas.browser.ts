@@ -74,7 +74,7 @@ async function stubNAS(page: Page, conflict = false) {
   return { writes, requests }
 }
 
-async function expectAlignedCards(cards: Locator, count: number, columns?: number) {
+async function expectAlignedCards(cards: Locator, count: number, columns?: number, equalRows = false) {
   await expect(cards).toHaveCount(count)
   const boxes = await cards.evaluateAll(elements => elements.map(element => {
     const { x, y, width, height } = element.getBoundingClientRect()
@@ -83,7 +83,7 @@ async function expectAlignedCards(cards: Locator, count: number, columns?: numbe
   if (columns !== undefined) expect(new Set(boxes.map(box => box.x)).size).toBe(columns)
   for (const box of boxes) {
     expect(Math.abs(box.width - boxes[0].width)).toBeLessThanOrEqual(1)
-    for (const peer of boxes.filter(peer => peer.y === box.y)) {
+    for (const peer of boxes.filter(peer => equalRows || peer.y === box.y)) {
       expect(Math.abs(box.height - peer.height)).toBeLessThanOrEqual(1)
     }
   }
@@ -104,13 +104,13 @@ for (const [width, columns] of [[320, 1], [390, 2], [768, 2], [1024, 2], [1440, 
 
     await page.goto('/network')
     await expectAlignedCards(page.getByRole('region', { name: 'DNS 实际运行状态' }).locator('article'), 4)
-    await expectAlignedCards(page.locator('.ui-card-grid--settings > .ui-setting-card'), 4)
+    await expectAlignedCards(page.locator('.ui-card-grid--settings > .ui-setting-card'), 4, undefined, true)
     await expectNoPageOverflow(page)
     const height = await page.getByRole('spinbutton', { name: 'LAN SOCKS 端口' }).evaluate(control => control.getBoundingClientRect().height)
     expect(height).toBeGreaterThanOrEqual(width <= 860 ? 44 : 40)
 
     await page.goto('/sources')
-    await expectAlignedCards(page.locator('.ui-import-card'), 2, width >= 768 ? 2 : 1)
+    await expectAlignedCards(page.locator('.ui-import-card'), 2, width >= 768 ? 2 : 1, true)
     await expectNoPageOverflow(page)
   })
 }
