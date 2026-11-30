@@ -6,14 +6,14 @@ import { formatRate } from '../trafficFormat'
 import { useSharedDeviceTraffic } from './DeviceTrafficProvider'
 import './SpeedMonitor.css'
 
-const compactViewport = '(max-width: 860px)'
+const compactViewport = '(max-width: 1180px)'
 
-export function SpeedMonitor({ gateway }: { gateway?: string }) {
+export function SpeedMonitor({ gateway, sidebarCompact = false }: { gateway?: string; sidebarCompact?: boolean }) {
   const { traffic, history, error } = useSharedDeviceTraffic()
   const [compact, setCompact] = useState(() => window.matchMedia?.(compactViewport)?.matches ?? false)
   const [override, setOverride] = useState<boolean>()
   const panelID = useId()
-  const expanded = override ?? !compact
+  const expanded = override ?? !(compact || sidebarCompact)
   const running = gateway === 'running' || gateway === 'degraded'
   const sample = running ? history.at(-1) : undefined
   const interrupted = Boolean(error || traffic?.connection_error)
@@ -30,6 +30,8 @@ export function SpeedMonitor({ gateway }: { gateway?: string }) {
     media?.addEventListener?.('change', update)
     return () => media?.removeEventListener?.('change', update)
   }, [])
+
+  useEffect(() => { setOverride(undefined) }, [sidebarCompact])
 
   return <section className="speed-monitor" aria-label={t('网关实时网速')} data-expanded={expanded} data-live={live}>
     <button className="speed-monitor-toggle" type="button" aria-controls={panelID} aria-expanded={expanded}
