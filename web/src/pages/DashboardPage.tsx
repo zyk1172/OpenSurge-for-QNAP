@@ -7,7 +7,7 @@ import { DeviceTrafficPanel } from '../components/DeviceTrafficPanel'
 import { GatewayHealthCard } from '../components/GatewayHealthCard'
 import { LiveRateCard } from '../components/LiveRateCard'
 import { TrafficTrendCard } from '../components/TrafficTrendCard'
-import { useDeviceTraffic } from '../hooks/useDeviceTraffic'
+import { useSharedDeviceTraffic } from '../components/DeviceTrafficProvider'
 import type { Overview } from '../types'
 import { t } from '../i18n'
 import { statusLabel } from '../status'
@@ -23,7 +23,7 @@ export function DashboardPage({ overview, onOpenNetwork, onChanged }: { overview
   const stopped = overview?.status.gateway === 'stopped'
   const interrupted = overview?.status.runtime_state === 'interrupted'
   const warnings = overview?.warnings.filter(item => !(interrupted && item.includes('interrupted by a system reboot'))) ?? []
-  const { traffic, history, error } = useDeviceTraffic(overview?.status.gateway)
+  const { traffic, history, error } = useSharedDeviceTraffic()
   const rates = traffic?.gateway_rates ?? { upload: 0, download: 0 }
 
   const runQNAPLifecycle = async () => {

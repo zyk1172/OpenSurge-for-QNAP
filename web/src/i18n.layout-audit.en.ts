@@ -1,6 +1,9 @@
 import { registerEnglishMessages } from './i18n'
 
 export const layoutAuditEnglishMessages: Record<string, string> = {
+  '网关实时网速': 'Live gateway speeds',
+  '网关已停止': 'Gateway stopped',
+  '采样中断': 'Sampling interrupted',
   '当前页面有尚未保存的修改。确定放弃修改并离开吗？': 'Discard unsaved changes and leave this page?',
   '服务器配置已更新。本地修改已保留，请重新读取后再保存。': 'Server settings have changed. Your edits are preserved. Reload the settings before saving.',
   '放弃当前修改并重新读取服务器配置吗？': 'Discard your changes and reload the server settings?',

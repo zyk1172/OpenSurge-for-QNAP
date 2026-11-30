@@ -1,8 +1,10 @@
 import { isNASBuild, product } from './product'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
 import { api, authenticationRequiredEvent, RequestError } from './api'
 import { CommandPalette } from './components/CommandPalette'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
+import { DeviceTrafficProvider } from './components/DeviceTrafficProvider'
+import { SpeedMonitor } from './components/SpeedMonitor'
 import { ConnectionRefreshPrompts, queueConnectionRefreshSuggestion, type ConnectionRefreshSuggestion, type ConnectionRefreshSuggestionItem } from './components/ConnectionRefreshPrompts'
 import { OperationNotifications, type OperationNotification, type OperationNotificationItem } from './components/OperationNotifications'
 import { OperationProgress } from './components/OperationProgress'
@@ -61,6 +63,17 @@ function currentPage(): Page {
 
 function initialSidebarCompact() {
   return window.localStorage.getItem('opensurge-sidebar') === 'compact'
+}
+
+function animateButtonActivation(event: MouseEvent) {
+  if (!(event.target instanceof Element) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  const button = event.target.closest('button:not(:disabled):not([aria-disabled="true"]), summary, a.sidebar-round-control')
+  if (!button?.animate) return
+  button.animate([
+    { scale: '.95', filter: 'brightness(1.34)' },
+    { scale: '1.025', filter: 'brightness(1.16)', offset: .55 },
+    { scale: '1', filter: 'brightness(1)' },
+  ], { duration: 360, easing: 'cubic-bezier(.18,.85,.3,1)' })
 }
 
 function focusGatewayControl(target: Exclude<NetworkNavigationTarget, 'none'>) {
@@ -396,7 +409,8 @@ export function App() {
   const observeNav = availableNav.filter(item => item.group === 'observe')
   const gatewayRunning = overview?.status.gateway === 'running' || overview?.status.gateway === 'degraded'
 
-  return <div className={`app-shell ${sidebarCompact ? 'sidebar-compact' : ''} ${sidebarOpen ? 'mobile-nav-open' : ''}`}>
+  return <DeviceTrafficProvider gateway={gatewayRunning ? 'running' : overview?.status.gateway} enabled={!authenticationRequired && (page === 'dashboard' || (qnapBuild && gatewayRunning))}>
+    <div className={`app-shell ${sidebarCompact ? 'sidebar-compact' : ''} ${sidebarOpen ? 'mobile-nav-open' : ''}`} onClickCapture={qnapBuild ? animateButtonActivation : undefined}>
     <div className="app-wallpaper" aria-hidden="true"><span className="wallpaper-orb one" /><span className="wallpaper-orb two" /><span className="wallpaper-orb three" /></div>
     {sidebarOpen && <div className="mobile-nav-backdrop" aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
     <aside ref={drawerRef} id="main-navigation" className="sidebar" role={sidebarOpen ? 'dialog' : undefined} aria-modal={sidebarOpen || undefined} aria-label={sidebarOpen ? t('主导航') : undefined} onKeyDown={handleDrawerKey}>
@@ -467,10 +481,12 @@ export function App() {
       </div>
     </main>
     <CommandPalette open={commandOpen} activeID={page} items={commandItems} onClose={() => setCommandOpen(false)} onSelect={selectCommandItem} />
-    {!authenticationRequired && <div className="bottom-right-stack" inert={sidebarOpen}>
+    {!authenticationRequired && <div className="bottom-right-stack" inert={sidebarOpen || commandOpen}>
       <ConnectionRefreshPrompts suggestions={connectionRefreshSuggestions} onDismiss={dismissConnectionRefreshSuggestion} onRefreshed={refresh} />
       <OperationProgress onOpenDiagnostics={() => go('diagnostics')} />
+      {qnapBuild && <SpeedMonitor gateway={overview?.status.gateway} />}
     </div>}
     <div inert={sidebarOpen}><OperationNotifications notifications={notifications} onDismiss={dismissNotification} /></div>
-  </div>
+    </div>
+  </DeviceTrafficProvider>
 }

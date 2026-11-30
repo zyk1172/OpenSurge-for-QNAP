@@ -1931,6 +1931,10 @@ html[data-product-target="qnap"]{
   --ui-font-page:1.5rem;
   --ui-font-section:1.125rem;
   --ui-text-muted:#aeb7c6;
+  --ui-motion-page:440ms;
+  --ui-motion-control:230ms;
+  --ui-motion-overlay:320ms;
+  --ui-ease:cubic-bezier(.2,.8,.24,1);
 }
 html[data-product-target="qnap"] .workspace-canvas .page-header{
   min-height:96px!important;

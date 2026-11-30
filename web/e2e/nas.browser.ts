@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import type { ControlConfig, Overview } from '../src/types'
+import type { ControlConfig, DeviceTraffic, Overview } from '../src/types'
 
 const initialConfig: ControlConfig = {
   schema_version: 1,
@@ -31,11 +31,26 @@ async function stubNAS(page: Page, conflict = false) {
   let config = initialConfig
   let operationID: string | null = null
   const writes: string[] = []
+  let sample = 0
   const requests: { revision: string | null; key: string | null }[] = []
   await page.route('**/api/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     if (path === '/api/v1/events') return route.fulfill({ status: 204 })
+    if (path === '/api/v1/device-traffic') {
+      sample += 1
+      const traffic: DeviceTraffic = {
+        schema_version: 1, revision: config.revision, scope: 'active_sessions', sampled_at: new Date().toISOString(),
+        gateway_rates: { upload: sample * 850_000, download: sample * 2_400_000 },
+        gateway_local: {
+          ip: '192.168.50.241', mac: '', online: true, identity_source: 'gateway_local',
+          upload: 0, download: 0, upload_rate: 0, download_rate: 0, active_connections: 0,
+        },
+        devices: [], totals: { devices: 0, active_connections: 0, upload: 0, download: 0, upload_rate: 0, download_rate: 0 },
+        unidentified_device_connections: 0, unclassified_connections: 0, unmatched_connections: 0,
+      }
+      return route.fulfill({ json: traffic })
+    }
     if (request.method() !== 'GET') {
       writes.push(path)
       if (path === '/api/v1/config/runtime/apply') {
@@ -162,4 +177,36 @@ test('confirms the persisted runtime config before showing success', async ({ pa
   await expect(page.getByText('配置已保存并重启网关。')).toBeVisible()
   await expect(page.locator('.ui-copy-list').getByText('socks5h://192.168.50.241:8123')).toBeVisible()
   expect(writes).toEqual(['/api/v1/config/runtime/apply'])
+})
+
+test('live speeds update off the overview and switch between charts and compact values', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await stubNAS(page)
+  await page.goto('/network')
+  const monitor = page.getByRole('region', { name: '网关实时网速' })
+  const toggle = monitor.getByRole('button')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(monitor.locator('.speed-download .speed-lane-line')).toHaveAttribute('d', /^M/)
+  const first = await monitor.locator('.speed-download strong').innerText()
+  await expect(monitor.locator('.speed-download strong')).not.toHaveText(first)
+  await expect(monitor.locator('.speed-lane-halo').first()).toHaveCSS('animation-name', 'none')
+  await toggle.press('Escape')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expectNoPageOverflow(page)
+})
+
+test('NAS controls provide visible motion on hover and activation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await stubNAS(page)
+  await page.goto('/dashboard')
+  const heading = page.getByRole('heading', { name: 'QNAP 网关总览' })
+  await expect(heading.locator('..').locator('..')).toHaveCSS('animation-name', 'nas-page-reveal')
+  const toggle = page.getByRole('region', { name: '网关实时网速' }).getByRole('button')
+  await toggle.hover()
+  await expect(toggle).toHaveCSS('translate', '0px -2px')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(await toggle.evaluate(control => control.getAnimations().some(animation => animation.effect?.getTiming().duration === 360))).toBe(true)
 })

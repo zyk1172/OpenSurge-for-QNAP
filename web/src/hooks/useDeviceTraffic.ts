@@ -6,36 +6,44 @@ const refreshIntervalMs = 2_000
 const historyLimit = 30
 export const gatewayLocalDeviceKey = 'gateway-local'
 
-export function useDeviceTraffic(gateway?: string) {
+export function useDeviceTraffic(gateway?: string, enabled = true) {
   const [traffic, setTraffic] = useState<DeviceTraffic | null>(null)
   const [history, setHistory] = useState<TrafficHistoryPoint[]>([])
   const [error, setError] = useState('')
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
+    let fetching = false
     setTraffic(null)
     setHistory([])
     setError('')
+    if (!enabled) return
 
     const refresh = async () => {
+      if (fetching || document.visibilityState === 'hidden') return
+      fetching = true
       try {
-        const next = await api.deviceTraffic()
-        if (!active) return
+        const next = await api.deviceTraffic(controller.signal)
+        if (controller.signal.aborted) return
         setTraffic(next)
-        setHistory(current => appendTrafficPoint(current, next))
+        if (!next.connection_error) setHistory(current => appendTrafficPoint(current, next))
         setError('')
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : String(cause))
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
+      } finally {
+        fetching = false
       }
     }
 
     void refresh()
     const timer = window.setInterval(() => void refresh(), refreshIntervalMs)
+    document.addEventListener('visibilitychange', refresh)
     return () => {
-      active = false
+      controller.abort()
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
     }
-  }, [gateway])
+  }, [gateway, enabled])
 
   return { traffic, history, error }
 }
@@ -56,7 +64,8 @@ function appendTrafficPoint(history: TrafficHistoryPoint[], traffic: DeviceTraff
     download: traffic.gateway_rates?.download ?? traffic.totals.download_rate ?? 0,
     devices,
   }
-  return [...history, point].slice(-historyLimit)
+  const windowStart = Date.parse(point.sampled_at) - historyLimit * refreshIntervalMs
+  return [...history.filter(sample => Date.parse(sample.sampled_at) >= windowStart), point].slice(-historyLimit)
 }
 
 export function deviceKey(mac: string, ip: string) {

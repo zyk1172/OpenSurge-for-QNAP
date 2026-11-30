@@ -90,13 +90,12 @@ OpenSurge 使用 React 原生组件和 CSS token 实现同一架构原则。
 
 ### Motion
 
-- Page enter：180ms；
-- Overlay/Dialog：160ms；
-- 普通 control feedback：160ms；
-- Standard easing：`cubic-bezier(.2,.8,.2,1)`；
-- Exit easing：`cubic-bezier(.4,0,1,1)`。
+- NAS 页面内容按层依次进入，基础过渡 440ms，组间错时最多 170ms。
+- 弹层开启使用 320ms，菜单抽屉滑入使用 350ms。
+- 普通按钮悬停和焦点过渡使用 230ms，点击有 360ms 的缩放回弹与亮度反馈。
+- 右下角网速采用双面积图。桌面默认展开，窄屏折叠为两项实时读数。新样本到达时图线与数值同步过渡。
 
-遵守 `prefers-reduced-motion`。
+系统启用 `prefers-reduced-motion` 时直接显示更新后的状态和数值。
 
 ## Surface 层级
 
