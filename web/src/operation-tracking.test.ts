@@ -128,15 +128,19 @@ describe('operation tracking and shared polling', () => {
 
   it('resumes unfinished operations after refresh without replaying old results', async () => {
     const running: Operation = { id: `resumed-${++sequence}`, kind: 'reload', state: 'running', phase: 'checking_reservations', created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+    const oldTime = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString()
+    const abandoned: Operation = { id: 'old-hosts-sync', kind: 'sync-host-hosts', state: 'running', phase: 'validating_config', created_at: oldTime, updated_at: oldTime }
     let finished = false
     const fetcher = vi.fn(async (path: string) => response(path.endsWith('/operations')
-      ? { operations: [running, { id: 'old-success', kind: 'start', state: 'succeeded' }] }
+      ? { operations: [running, abandoned, { id: 'old-success', kind: 'start', state: 'succeeded' }] }
       : { ...running, state: finished ? 'succeeded' : 'running' }))
     vi.stubGlobal('fetch', fetcher)
     const stop = watchOperations()
     await vi.advanceTimersByTimeAsync(0)
     expect(getOperation(running.id)?.phase).toBe('checking_reservations')
     expect(getOperation('old-success')).toBeUndefined()
+    expect(getOperation(abandoned.id)).toBeUndefined()
+    expect(fetcher.mock.calls.some(([path]) => path.endsWith(abandoned.id))).toBe(false)
     finished = true
     stop()
     await vi.advanceTimersByTimeAsync(8000)

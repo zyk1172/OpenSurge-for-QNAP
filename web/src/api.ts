@@ -213,8 +213,9 @@ async function trackedRequest<T>(kind: string, path: string, init: RequestInit, 
 }
 
 const operationMonitors = new Map<string, Promise<Operation>>()
+const operationStatusTimeoutMs = 180_000
 
-export function waitForOperation(id: string, timeoutMs = 180_000): Promise<Operation> {
+export function waitForOperation(id: string, timeoutMs = operationStatusTimeoutMs): Promise<Operation> {
   const existing = operationMonitors.get(id)
   if (existing) return existing
   const monitor = pollOperation(id, timeoutMs)
@@ -252,9 +253,8 @@ async function pollOperation(id: string, timeoutMs: number): Promise<Operation> 
   throw new OperationStatusUnknownError()
 }
 
-// Resume unfinished operations after a refresh and discover actions initiated
-// in another page/tab or by automatic mihomo recovery. Completed history stays
-// in diagnostics; it is not replayed as a fresh notification on every mount.
+// Discover recent operations after refresh or when they start elsewhere.
+// Keep tracking known IDs while leaving older, unobserved records in diagnostics.
 export function watchOperations() {
   let stopped = false
   let fetching = false
@@ -265,12 +265,15 @@ export function watchOperations() {
       const { operations } = await api.operations()
       if (stopped) return
       for (const operation of operations ?? []) {
-        if (operation.state !== 'running' && !getOperation(operation.id)) continue
-        recordOperation(operation)
+        const running = operation.state === 'running'
         const updatedAt = Date.parse(operation.updated_at || operation.created_at || '')
-        if (operation.state === 'running' && Date.now() - updatedAt < 180_000) {
+        const recent = Date.now() - updatedAt < operationStatusTimeoutMs
+        if (!getOperation(operation.id) && (!running || !recent)) continue
+        recordOperation(operation)
+        if (!running) continue
+        if (recent) {
           void waitForOperation(operation.id).catch(() => {})
-        } else if (operation.state === 'running') {
+        } else {
           markOperationConnection(operation.id, 'unknown')
         }
       }
