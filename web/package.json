@@ -7,13 +7,15 @@
     "dev": "vite --host 127.0.0.1",
     "build": "pnpm check:i18n && tsc -b && vite build",
     "check:i18n": "node scripts/check-i18n.mjs",
-    "test": "node scripts/check-ui-css.mjs && vitest run"
+    "test": "node scripts/check-ui-css.mjs && vitest run",
+    "test:ui": "playwright test"
   },
   "dependencies": {
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
     "@types/react": "19.2.17",

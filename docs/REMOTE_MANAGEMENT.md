@@ -31,7 +31,14 @@ Remote Management Token 与以下两种凭证彼此独立：
 
 ## 创建 Token
 
-打开本地 OpenSurge Web GUI（默认免登录），进入 QNAP Network 页面，在 **LAN management token** 区域选择 **Create token**。
+在 **管理 → 局域网 API 令牌** 选择权限并创建。令牌创建、轮换和撤销需要登录管理员。可信、隔离的免登录局域网也可在 Compose 的 `.env` 中显式设置 `OPENSURGE_REMOTE_TOKEN_ADMIN=true`，重建容器后启用令牌管理。
+
+| 权限 | 用途 |
+| --- | --- |
+| `read`（只读诊断） | 总览、连接、流量报告、诊断日志和操作状态 |
+| `manage`（管理） | 只读诊断及能力目录中列出的配置、订阅、策略和网关操作 |
+
+已有令牌保留管理级权限。需要缩小自动化权限时，可将令牌轮换为只读诊断并更新客户端。服务按令牌权限返回 `/capabilities`，仅转发目录公布的路径与方法。
 
 Token 格式：
 
@@ -39,7 +46,7 @@ Token 格式：
 osr_<随机值>
 ```
 
-完整 Token 只在创建或轮换时显示一次。OpenSurge 在 `/data/web-auth/remote-management-token.json` 中只保存 Token 的 SHA-256 摘要、显示前缀和创建时间，不保存完整明文 Token。
+完整 Token 只在创建或轮换时显示一次。`/data/web-auth/remote-management-token.json` 保存 Token 的 SHA-256 摘要、显示前缀、权限和创建时间。
 
 如果丢失 Token，请在 Web GUI 中 Rotate；旧 Token 会立即失效。
 
@@ -87,7 +94,7 @@ curl -fsS \
 
 ### 查看当前配置
 
-配置接口返回当前 revision，并使用 ETag 保护并发修改：
+管理令牌可读取当前 revision。配置写入使用 If-Match 保护并发修改。
 
 ```sh
 curl -i -fsS \
@@ -106,7 +113,7 @@ curl -fsS -X PUT \
   "$BASE/config"
 ```
 
-不要让 Agent 在 revision 冲突后盲目覆盖；应重新 GET、理解新配置后再决定是否提交。
+运行中的 DNS、TUN 和 SOCKS 设置通过 `POST /config/runtime/apply` 提交，使用相同的 `If-Match`。该接口返回异步操作 ID，供客户端查询校验、重启和持久化结果。收到 revision 冲突后应重新读取配置并确认修改。
 
 ### 启动、停止和重载
 

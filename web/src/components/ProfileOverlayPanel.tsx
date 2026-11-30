@@ -10,9 +10,10 @@ type PreviewTab = 'changes' | 'source' | 'overlay' | 'effective' | 'dns' | 'fina
 const nativeHostsBegin = '# >>> OPENSURGE NATIVE MIHOMO HOSTS >>>'
 const nativeHostsEnd = '# <<< OPENSURGE NATIVE MIHOMO HOSTS <<<'
 
-export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: ProfileOverlay | null; sources: Source[]; onSaved: (saved: ProfileOverlay) => void | Promise<void> }) {
+export function ProfileOverlayPanel({ overlay, sources, onSaved, onDirtyChange }: { overlay: ProfileOverlay | null; sources: Source[]; onSaved: (saved: ProfileOverlay) => void | Promise<void>; onDirtyChange?: (dirty: boolean) => void }) {
   const [document, setDocument] = useState<ProfileOverlayDocument | null>(null)
   const [yaml, setYAML] = useState('')
+  const [baseline, setBaseline] = useState<ProfileOverlay | null>(null)
   const [mode, setMode] = useState<EditorMode>('guided')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -24,17 +25,19 @@ export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: Pr
   const [hostSyncBusy,setHostSyncBusy]=useState(false)
 
   useEffect(() => { void api.hostHostsSync?.().then(setHostSync).catch(() => {}) }, [])
+  const documentDirty = Boolean(document && baseline && JSON.stringify(document) !== JSON.stringify(baseline.document))
+  const yamlDirty = Boolean(baseline && yaml !== baseline.yaml)
+  const dirty = mode === 'guided' ? documentDirty : yamlDirty
+  const conflict = Boolean(dirty && overlay && baseline && overlay.revision !== baseline.revision)
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   useEffect(() => {
-    if (!overlay) return
+    if (!overlay || dirty || overlay.revision === baseline?.revision) return
+    setBaseline(overlay)
     setDocument(structuredClone(overlay.document))
     setYAML(overlay.yaml)
     setError('')
-    setMessage('')
-  }, [overlay])
+  }, [overlay, dirty, baseline?.revision])
 
-  const documentDirty = Boolean(document && overlay && JSON.stringify(document) !== JSON.stringify(overlay.document))
-  const yamlDirty = Boolean(overlay && yaml !== overlay.yaml)
-  const dirty = mode === 'guided' ? documentDirty : yamlDirty
   // Imported snapshots can remain in the library as optional drafts. They do
   // not become the composition base until one is desired/applied.
   const standalone = !sources.some(source => source.desired || source.applied)
@@ -69,13 +72,15 @@ export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: Pr
   }
 
   const save = async () => {
+    if (!baseline || conflict) return
     setBusy(true)
     setError('')
     setMessage('')
     try {
       const saved = mode === 'guided'
-        ? await api.saveProfileOverlayDocument(normalizeGuidedDocumentForSave(document), overlay.revision)
-        : await api.saveProfileOverlayYAML(yaml, overlay.revision)
+        ? await api.saveProfileOverlayDocument(normalizeGuidedDocumentForSave(document), baseline.revision)
+        : await api.saveProfileOverlayYAML(yaml, baseline.revision)
+      setBaseline(saved)
       setDocument(structuredClone(saved.document))
       setYAML(saved.yaml)
       setMessage(t(saved.document.enabled
@@ -117,6 +122,7 @@ export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: Pr
   }
 
   const reset = () => {
+    setBaseline(overlay)
     setDocument(structuredClone(overlay.document))
     setYAML(overlay.yaml)
     setError('')
@@ -134,6 +140,7 @@ export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: Pr
         <div className="profile-overlay-controls"><span className={`overlay-status ${statusTone}`}>{status}</span><i aria-hidden="true">⌄</i></div>
       </summary>
       <div className="profile-overlay-body">
+        {conflict && <p className="notice warn" role="alert">{t('附加配置已更新。本地修改已保留，请撤销后读取最新版本。')}</p>}
         <div className="overlay-enable-row">
           <div><strong>{t('全局应用')}</strong><small>{t('保存先产生草稿；有来源时与来源组合，无来源时与 OpenSurge 内置最小配置组合。')}</small></div>
           <button className={`overlay-switch ${document.enabled ? 'on' : ''}`} type="button" role="switch" aria-checked={document.enabled} onClick={() => update(current => { current.enabled = !current.enabled })}><i aria-hidden="true" /><span>{t(document.enabled ? '已启用' : '已停用')}</span></button>
@@ -209,7 +216,7 @@ export function ProfileOverlayPanel({ overlay, sources, onSaved }: { overlay: Pr
         {error ? <div className="overlay-feedback error" role="alert"><span aria-hidden="true">!</span><div><strong>{t('附加配置未完成')}</strong><p>{error}</p></div></div> : null}
         {message ? <div className="overlay-feedback success" role="status"><span aria-hidden="true">✓</span><div><strong>{t('草稿已保存')}</strong><p>{message}</p></div></div> : null}
 
-        <footer className="overlay-save-bar"><span className={dirty ? 'dirty' : ''}><i aria-hidden="true">{dirty ? '•' : '✓'}</i>{dirty ? t('有未保存的附加配置修改') : t(overlay.validation)}</span><div><button type="button" disabled={busy || !dirty} onClick={reset}>{t('撤销修改')}</button><button className="primary" type="button" disabled={busy || !dirty} onClick={() => void save()}>{busy ? <><span className="button-spinner" aria-hidden="true" />{t('正在保存…')}</> : t('保存附加配置草稿')}</button></div></footer>
+        <footer className="overlay-save-bar"><span className={dirty ? 'dirty' : ''}><i aria-hidden="true">{dirty ? '•' : '✓'}</i>{dirty ? t('有未保存的附加配置修改') : t(overlay.validation)}</span><div><button type="button" disabled={busy || !dirty} onClick={reset}>{t('撤销修改')}</button><button className="primary" type="button" disabled={busy || !dirty || conflict} onClick={() => void save()}>{busy ? <><span className="button-spinner" aria-hidden="true" />{t('正在保存…')}</> : t('保存附加配置草稿')}</button></div></footer>
       </div>
     </details>
     {preview ? <ProfileOverlayPreviewDialog preview={preview} tab={previewTab} onTabChange={setPreviewTab} onClose={() => setPreview(null)} /> : null}

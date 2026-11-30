@@ -2,17 +2,17 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ControlConfig, NetworkDefaults, Overview } from '../types'
+import type { ControlConfig, NetworkDefaults, Operation, Overview } from '../types'
 
 vi.mock('../api', () => ({
   api: {
     config: vi.fn(),
     networkDefaults: vi.fn(),
     gateway: vi.fn(),
-    saveConfig: vi.fn(),
+    applyRuntimeSettings: vi.fn(),
   },
   request: vi.fn(),
-  waitForOperation: vi.fn(async () => ({ id: 'operation', kind: 'start', state: 'succeeded' })),
+  waitForOperation: vi.fn(async () => ({ id: 'operation', kind: 'apply-runtime-settings', state: 'succeeded', config_revision: 'config-revision' })),
 }))
 
 import { api, request, waitForOperation } from '../api'
@@ -31,6 +31,9 @@ const config: ControlConfig = {
   lan_proxy: { enabled: false, socks_port: 7891 },
   device_policy: { enabled: true, protected_ipv4: [] },
 }
+
+const runtimeOperation: Operation = { id: 'operation', kind: 'apply-runtime-settings', state: 'running' }
+const savedOperation: Operation = { ...runtimeOperation, state: 'succeeded', config_revision: config.revision }
 
 const networkDefaults: NetworkDefaults = {
   schema_version: 1,
@@ -131,7 +134,7 @@ describe('QNAPNetworkPage host takeover coexistence controls', () => {
     vi.mocked(api.config).mockResolvedValue(config)
     vi.mocked(api.networkDefaults).mockResolvedValue(networkDefaults)
     vi.mocked(api.gateway).mockImplementation(async action => ({ id: action, kind: action, state: 'running' }))
-    vi.mocked(api.saveConfig).mockResolvedValue(config)
+    vi.mocked(api.applyRuntimeSettings).mockResolvedValue(runtimeOperation)
     vi.mocked(request).mockImplementation(async (path, init) => {
       if (path === '/api/v1/network/dns-runtime') {
         return { configured: true, listen: '192.168.2.241:53', default_view: 'resolver', gateway_upstream: '127.0.0.1:1053', resolver_upstreams: ['192.168.2.1'] }
@@ -209,7 +212,9 @@ describe('QNAPNetworkPage host takeover coexistence controls', () => {
   it('renders the NAS takeover status with the same compact card structure', async () => {
     render(<QNAPNetworkPage overview={overview} onChanged={async () => {}} onNavigate={() => {}} onNotify={() => {}} />)
     const statusPanel = await screen.findByLabelText('NAS 主机接管与 Tailscale 状态')
-    const main = statusPanel.querySelector('.qnap-host-status-main') as HTMLElement
+    const cards = statusPanel.querySelectorAll<HTMLElement>('.ui-metric-card')
+    expect(cards).toHaveLength(4)
+    const main = cards[0]
     expect(within(main).getByText('NAS 主机接管')).toBeTruthy()
     expect(within(main).getByText('未启用')).toBeTruthy()
     expect(main.querySelector('.mp-status-light')).toBeNull()
@@ -246,9 +251,9 @@ describe('QNAPNetworkPage host takeover coexistence controls', () => {
     const dnsCard = dnsMode.closest('article')
     const tailscaleCard = tailscale.closest('article')
 
-    expect(dnsCard?.classList.contains('qnap-host-policy-card')).toBe(true)
+    expect(dnsCard?.classList.contains('ui-setting-card')).toBe(true)
     expect(dnsCard?.classList.contains('qnap-host-dns-card')).toBe(true)
-    expect(tailscaleCard?.classList.contains('qnap-host-policy-card')).toBe(true)
+    expect(tailscaleCard?.classList.contains('ui-setting-card')).toBe(true)
     expect(tailscaleCard?.classList.contains('qnap-host-tailscale-card')).toBe(true)
   })
 
@@ -259,7 +264,7 @@ describe('QNAPNetworkPage host takeover coexistence controls', () => {
     const mode = await screen.findByRole('combobox', { name: 'NAS DNS 接管模式' })
     await userEvent.selectOptions(mode, 'host')
     const coexistence = screen.getByRole('switch', { name: 'Tailscale 共存保护' })
-    expect(coexistence.closest('article')?.classList.contains('qnap-host-policy-card')).toBe(true)
+    expect(coexistence.closest('article')?.classList.contains('ui-setting-card')).toBe(true)
     expect(coexistence.closest('article')?.classList.contains('qnap-host-tailscale-card')).toBe(true)
     await userEvent.click(coexistence)
     await userEvent.click(screen.getByRole('button', { name: '保存接管策略' }))
@@ -292,7 +297,7 @@ describe('QNAPNetworkPage host takeover coexistence controls', () => {
     render(<QNAPNetworkPage overview={overview} onChanged={async () => {}} onNavigate={() => {}} onNotify={() => {}} />)
 
     const toggle = await screen.findByRole('switch', { name: 'LAN SOCKS5 / SOCKS5H' })
-    expect(toggle.closest('article')?.classList.contains('qnap-runtime-card-wide')).toBe(true)
+    expect(toggle.closest('article')?.classList.contains('ui-setting-card')).toBe(true)
     expect(toggle.closest('article')?.classList.contains('qnap-runtime-socks-card')).toBe(true)
     await userEvent.click(toggle)
     const port = screen.getByRole('spinbutton', { name: 'LAN SOCKS 端口' })
@@ -300,7 +305,7 @@ describe('QNAPNetworkPage host takeover coexistence controls', () => {
     await userEvent.type(port, '17891')
     await userEvent.click(screen.getByRole('button', { name: '保存运行参数' }))
 
-    await waitFor(() => expect(api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({
+    await waitFor(() => expect(api.applyRuntimeSettings).toHaveBeenCalledWith(expect.objectContaining({
       lan_proxy: { enabled: true, socks_port: 17891 },
     })))
   })
@@ -326,13 +331,15 @@ describe('SmartDNS custom upstream settings', () => {
   beforeEach(() => {
     vi.mocked(api.config).mockResolvedValue(config)
     vi.mocked(api.networkDefaults).mockResolvedValue(networkDefaults)
+    vi.mocked(api.applyRuntimeSettings).mockResolvedValue(runtimeOperation)
+    vi.mocked(waitForOperation).mockResolvedValue(savedOperation)
     vi.mocked(request).mockResolvedValue({ configured: false, resolver_upstreams: [] })
   })
   it('saves a chosen encrypted preset and verifies persisted settings', async () => {
     const user = userEvent.setup()
     let persisted = structuredClone(config)
     vi.mocked(api.config).mockImplementation(async () => persisted)
-    vi.mocked(api.saveConfig).mockImplementation(async next => { persisted = next; return persisted })
+    vi.mocked(api.applyRuntimeSettings).mockImplementation(async next => { persisted = next; return runtimeOperation })
     render(<QNAPNetworkPage overview={overview} onChanged={async () => {}} onNotify={() => {}} />)
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Resolver View 上游来源' }), 'custom')
     await user.selectOptions(screen.getByRole('combobox', { name: '上游 DNS 预设' }), 'Cloudflare DoH')
@@ -340,18 +347,19 @@ describe('SmartDNS custom upstream settings', () => {
     expect((screen.getByRole('textbox', { name: '上游地址 1' }) as HTMLInputElement).value).toBe('https://cloudflare-dns.com/dns-query')
     expect((screen.getByRole('textbox', { name: '固定连接 IPv4 1' }) as HTMLInputElement).value).toBe('1.1.1.1')
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
-    await waitFor(() => expect(api.saveConfig).toHaveBeenCalled())
+    await waitFor(() => expect(api.applyRuntimeSettings).toHaveBeenCalled())
     expect(persisted.dns.resolver_mode).toBe('custom')
     expect(persisted.dns.resolver_upstreams).toEqual([{ address: 'https://cloudflare-dns.com/dns-query', bootstrap_ipv4: '1.1.1.1' }])
     expect(persisted.dns.resolver_allow_plaintext || false).toBe(false)
     await screen.findByText('配置已保存。')
   })
-  it('saves domestic presets and both optional integrations through stop, persist, verify and start', async () => {
+  it('submits a single runtime settings operation and verifies both DNS integrations after restart', async () => {
     const user = userEvent.setup()
     const order: string[] = []
     let persisted = structuredClone(config)
     vi.mocked(api.config).mockImplementation(async () => { order.push('read'); return persisted })
-    vi.mocked(api.saveConfig).mockImplementation(async next => { order.push('persist'); persisted = next; return next })
+    vi.mocked(api.applyRuntimeSettings).mockImplementation(async next => { order.push('submit'); persisted = next; return runtimeOperation })
+    vi.mocked(waitForOperation).mockImplementation(async () => { order.push('wait'); return { ...savedOperation, gateway_restarted: true } })
     vi.mocked(api.gateway).mockImplementation(async kind => { order.push(kind); return { id: kind } as Awaited<ReturnType<typeof api.gateway>> })
     render(<QNAPNetworkPage overview={{ ...overview, status: { ...overview.status, gateway: 'running' } }} onChanged={async () => {}} onNotify={() => {}} />)
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Resolver View 上游来源' }), 'custom')
@@ -368,7 +376,8 @@ describe('SmartDNS custom upstream settings', () => {
     order.length = 0
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
     await screen.findByText('配置已保存并重启网关。')
-    expect(order.slice(0, 4)).toEqual(['stop', 'persist', 'read', 'start'])
+    expect(order.slice(0, 3)).toEqual(['submit', 'wait', 'read'])
+    expect(api.gateway).not.toHaveBeenCalled()
     expect(persisted.dns).toMatchObject({ resolver_proxy_enabled: true, resolver_proxy_target: '节点选择', mihomo_use_smartdns: true, resolver_upstreams: [
       { address: 'https://dns.alidns.com/dns-query', bootstrap_ipv4: '223.5.5.5' },
       { address: 'https://doh.pub/dns-query', bootstrap_ipv4: '1.12.12.12' },
@@ -383,7 +392,7 @@ describe('SmartDNS custom upstream settings', () => {
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
     await screen.findByText('请单独配置至少一个能直连的加密代理节点 DNS，再保存设置。')
     expect(api.gateway).not.toHaveBeenCalled()
-    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(api.applyRuntimeSettings).not.toHaveBeenCalled()
   })
   it('keeps proxied Google separate from node DNS and detects a lost node pool after save', async () => {
     const user = userEvent.setup()
@@ -391,12 +400,12 @@ describe('SmartDNS custom upstream settings', () => {
     const original = { ...config, dns: { ...config.dns, resolver_mode: 'custom' as const, resolver_upstreams: upstreams, resolver_proxy_enabled: true, resolver_proxy_target: '节点选择' } }
     let persisted: ControlConfig = structuredClone(original)
     vi.mocked(api.config).mockImplementation(async () => persisted)
-    vi.mocked(api.saveConfig).mockImplementation(async next => { persisted = { ...next, dns: { ...next.dns, proxy_node_upstreams: [] } }; return persisted })
+    vi.mocked(api.applyRuntimeSettings).mockImplementation(async next => { persisted = { ...next, dns: { ...next.dns, proxy_node_upstreams: [] } }; return runtimeOperation })
     render(<QNAPNetworkPage overview={overview} onChanged={async () => {}} onNotify={() => {}} />)
     await user.click(await screen.findByRole('button', { name: '添加节点 DNS 预设' }))
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
     await screen.findByText('上游 DNS 保存后校验失败，请重新读取配置。')
-    expect(api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ dns: expect.objectContaining({ resolver_upstreams: upstreams, proxy_node_upstreams: [{ address: 'https://dns.alidns.com/dns-query', bootstrap_ipv4: '223.5.5.5' }] }) }))
+    expect(api.applyRuntimeSettings).toHaveBeenCalledWith(expect.objectContaining({ dns: expect.objectContaining({ resolver_upstreams: upstreams, proxy_node_upstreams: [{ address: 'https://dns.alidns.com/dns-query', bootstrap_ipv4: '223.5.5.5' }] }) }))
     expect(screen.queryByText('配置已保存。')).toBeNull()
   })
   it('keeps the gateway running when a saved upstream still requires the disabled DNS proxy', async () => {
@@ -410,7 +419,7 @@ describe('SmartDNS custom upstream settings', () => {
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
     await screen.findByText('关闭 DNS 代理前，请将使用代理的上游改为「跟随全局」或「始终直连」。')
     expect(api.gateway).not.toHaveBeenCalled()
-    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(api.applyRuntimeSettings).not.toHaveBeenCalled()
   })
   it('rejects an empty DNS proxy target before stopping the gateway', async () => {
     const user = userEvent.setup()
@@ -422,7 +431,7 @@ describe('SmartDNS custom upstream settings', () => {
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
     await screen.findByText('请选择代理节点或策略组作为 DNS 出口。')
     expect(api.gateway).not.toHaveBeenCalled()
-    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(api.applyRuntimeSettings).not.toHaveBeenCalled()
   })
   it('rejects an empty custom list before stopping the running gateway', async () => {
     const user = userEvent.setup()
@@ -431,7 +440,7 @@ describe('SmartDNS custom upstream settings', () => {
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
     await screen.findByText('自定义上游至少需要填写一个 DNS。')
     expect(api.gateway).not.toHaveBeenCalled()
-    expect(api.saveConfig).not.toHaveBeenCalled()
+    expect(api.applyRuntimeSettings).not.toHaveBeenCalled()
   })
   it('prevents duplicate presets, re-enables removed presets, and supports keyboard switches', async () => {
     const user = userEvent.setup()
@@ -457,14 +466,14 @@ describe('SmartDNS custom upstream settings', () => {
     let persisted = structuredClone(config)
     let finishSave = () => {}
     vi.mocked(api.config).mockImplementation(async () => persisted)
-    vi.mocked(api.saveConfig).mockImplementation(next => new Promise(resolve => {
-      finishSave = () => { persisted = next; resolve(next) }
+    vi.mocked(api.applyRuntimeSettings).mockImplementation(next => new Promise(resolve => {
+      finishSave = () => { persisted = next; resolve(runtimeOperation) }
     }))
     render(<QNAPNetworkPage overview={overview} onChanged={async () => {}} onNotify={() => {}} />)
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Resolver View 上游来源' }), 'custom')
     await user.click(screen.getByRole('button', { name: '添加预设' }))
     await user.click(screen.getByRole('button', { name: '保存上游 DNS' }))
-    await waitFor(() => expect(api.saveConfig).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(api.applyRuntimeSettings).toHaveBeenCalledTimes(1))
     for (const name of ['允许明文 DNS', '上游 DNS 查询经过 OpenSurge 代理', '用 SmartDNS 替换 Mihomo DNS 上游', 'Store fake-ip', 'LAN SOCKS5 / SOCKS5H', 'Tailscale 共存保护']) {
       expect((screen.getByRole('switch', { name }) as HTMLButtonElement).disabled).toBe(true)
     }
@@ -477,9 +486,24 @@ describe('SmartDNS custom upstream settings', () => {
     await screen.findByText('配置已保存。')
     await waitFor(() => expect((screen.getByRole('switch', { name: '允许明文 DNS' }) as HTMLButtonElement).disabled).toBe(false))
   })
+  it('preserves the local edit when a new configuration revision arrives', async () => {
+    const user = userEvent.setup()
+    const onChanged = vi.fn()
+    const onDirtyChange = vi.fn()
+    const { rerender } = render(<QNAPNetworkPage overview={overview} onChanged={onChanged} onNotify={() => {}} onDirtyChange={onDirtyChange} />)
+    await user.click(await screen.findByRole('switch', { name: '域名嗅探' }))
+    const latest = { ...config, revision: 'new-revision' }
+    vi.mocked(api.config).mockResolvedValue(latest)
+    rerender(<QNAPNetworkPage overview={{ ...overview, revision: latest.revision }} onChanged={onChanged} onNotify={() => {}} onDirtyChange={onDirtyChange} />)
+    await screen.findByText('服务器配置已更新。本地修改已保留，请重新读取后再保存。')
+    expect(screen.getByRole('switch', { name: '域名嗅探' }).getAttribute('aria-checked')).toBe('true')
+    expect((screen.getByRole('button', { name: '保存运行参数' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+  })
+
   it('reports a verification failure if the backend loses DNS settings', async () => {
     const user = userEvent.setup()
-    vi.mocked(api.saveConfig).mockResolvedValue(config)
+    vi.mocked(api.applyRuntimeSettings).mockResolvedValue(runtimeOperation)
     render(<QNAPNetworkPage overview={overview} onChanged={async () => {}} onNotify={() => {}} />)
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Resolver View 上游来源' }), 'custom')
     await user.selectOptions(screen.getByRole('combobox', { name: '上游 DNS 预设' }), 'Google DoH')

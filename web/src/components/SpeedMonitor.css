@@ -1,0 +1,121 @@
+.speed-monitor{
+  justify-self:end;
+  width:min(100%,302px);
+  box-sizing:border-box;
+  color:var(--ui-text);
+  border:1px solid color-mix(in srgb,var(--ui-accent) 44%,var(--ui-border));
+  border-radius:var(--ui-radius-card);
+  background:linear-gradient(118deg,#222035,#141a2b 64%,#132833);
+  box-shadow:0 10px 30px #0707138a,inset 0 1px #ffffff18;
+  animation:speed-monitor-in var(--ui-motion-overlay) var(--ui-ease) backwards;
+}
+.speed-monitor-toggle{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  padding:0 12px;
+  min-height:var(--ui-control-height);
+  color:inherit;
+  background:transparent;
+  border:0;
+  border-radius:inherit;
+  cursor:pointer;
+  font-size:12px;
+  font-weight:650;
+}
+.speed-monitor-toggle:focus-visible{outline:2px solid var(--ui-accent-strong);outline-offset:-3px!important}
+.speed-monitor-toggle > i{
+  flex:none;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--ui-text-muted);
+}
+.speed-monitor[data-live="true"] .speed-monitor-toggle > i{
+  background:#6ee6bd;
+  animation:speed-beacon 2.2s ease-out infinite;
+}
+.speed-monitor-title{white-space:nowrap}
+.speed-monitor-mini{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  margin-left:auto;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  font-size:11px;
+}
+.speed-monitor[data-expanded="true"] .speed-monitor-mini{visibility:hidden}
+.speed-monitor-chevron{
+  margin-left:auto;
+  line-height:1;
+  font-size:18px;
+  transition:rotate 300ms var(--ui-ease);
+}
+.speed-monitor[data-expanded="true"] .speed-monitor-chevron{rotate:180deg}
+.speed-monitor-drawer{
+  display:grid;
+  grid-template-rows:0fr;
+  opacity:0;
+  transition:grid-template-rows 370ms var(--ui-ease),opacity 270ms ease;
+}
+.speed-monitor[data-expanded="true"] .speed-monitor-drawer{grid-template-rows:1fr;opacity:1}
+.speed-monitor-content{min-height:0;overflow:hidden}
+.speed-monitor-lanes{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  padding:0 10px;
+}
+.speed-lane{
+  display:grid;
+  min-width:0;
+  align-content:start;
+  gap:5px;
+  padding:9px 10px 5px;
+  border:1px solid color-mix(in srgb,currentColor 22%,transparent);
+  border-radius:var(--ui-radius-control);
+  background:linear-gradient(155deg,color-mix(in srgb,currentColor 12%,transparent),#141925);
+}
+.speed-upload{color:#c1a6ff}
+.speed-download{color:#70e6f0}
+.speed-lane-label{font-size:11px;font-weight:600}
+.speed-lane-label > span{margin-right:4px}
+.speed-lane strong{
+  color:#f3f5fc;
+  font-size:19px;
+  line-height:1.25;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.speed-lane svg{display:block;width:100%;height:39px}
+.speed-monitor[data-live="false"] .speed-lane svg{opacity:.45}
+.speed-lane-grid{fill:none;stroke:#c0d6f124;stroke-width:1;stroke-dasharray:2 3}
+.speed-lane-line{fill:none;stroke:currentColor;stroke-width:1.8;vector-effect:non-scaling-stroke}
+.speed-lane-halo{fill:currentColor;opacity:.22;transform-box:fill-box;transform-origin:center}
+.speed-lane svg[data-active="true"] .speed-lane-halo{animation:speed-point 1.8s ease-out infinite}
+.speed-monitor footer{
+  display:flex;
+  justify-content:space-between;
+  padding:7px 11px 9px;
+  font-size:11px;
+  color:#bbc6df;
+}
+.speed-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.app-shell:has([aria-modal="true"]) .speed-monitor{display:none}
+.app-shell:has(.speed-monitor) .workspace-canvas{padding-bottom:max(86px,env(safe-area-inset-bottom))!important}
+.app-shell:has(.speed-monitor[data-expanded="true"]) .workspace-canvas{padding-bottom:calc(220px + env(safe-area-inset-bottom))!important}
+.bottom-right-stack:has(.speed-monitor){bottom:max(14px,env(safe-area-inset-bottom))}
+
+@media (max-width:860px){
+  .speed-monitor:not([data-expanded="true"]){width:fit-content;max-width:100%}
+  .speed-monitor:not([data-expanded="true"]) .speed-monitor-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media (prefers-reduced-motion:reduce){
+  .speed-monitor,.speed-monitor *, .speed-monitor *::before,.speed-monitor *::after{animation:none!important;transition:none!important}
+}
+@keyframes speed-monitor-in{from{opacity:0;translate:8px 14px;scale:.96}to{opacity:1;translate:0 0;scale:1}}
+@keyframes speed-beacon{0%{box-shadow:0 0 0 0 #6ee6bd95}75%,100%{box-shadow:0 0 0 7px #6ee6bd00}}
+@keyframes speed-point{0%{scale:.7;opacity:.46}85%,100%{scale:1.85;opacity:0}}

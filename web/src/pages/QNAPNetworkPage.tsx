@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, request, waitForOperation } from '../api'
-import { ActionBar, Empty, FormField, PageHeader, SectionTitle, Switch } from '../components/Common'
+import { ActionBar, CardGrid, CopyValue, Empty, MetricCard, FormField, PageHeader, SectionTitle, Switch } from '../components/Common'
 import type { OperationNotification } from '../components/OperationNotifications'
 import type { ControlConfig, NetworkDefaults, Overview } from '../types'
 import { t } from '../i18n'
@@ -46,13 +46,18 @@ export function QNAPNetworkPage({
   overview,
   onChanged,
   onNotify,
+  onDirtyChange,
 }: {
   overview: Overview | null
   onChanged: () => void | Promise<void>
   onNotify: (notification: OperationNotification) => void
   onNavigate?: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const [draft, setDraft] = useState<ControlConfig | null>(null)
+  const [savedConfig, setSavedConfig] = useState<ControlConfig | null>(null)
+  const [revisionConflict, setRevisionConflict] = useState(false)
+  const loadGeneration = useRef(0)
   const [actual, setActual] = useState<NetworkDefaults | null>(null)
   const [hostRouting, setHostRouting] = useState<QNAPHostRoutingStatus | null>(null)
   const [dnsRuntime, setDNSRuntime] = useState<DNSRuntime | null>(null)
@@ -67,13 +72,17 @@ export function QNAPNetworkPage({
   const [presetAddress, setPresetAddress] = useState(resolverPresets[0].address)
   const [nodePresetAddress, setNodePresetAddress] = useState(resolverPresets[0].address)
   const busy = loading || saving || hostRoutingBusy
+  const runtimeDirty = Boolean(draft && savedConfig && JSON.stringify(draft) !== JSON.stringify(savedConfig))
+  const localEditing = useRef({ runtimeDirty, revision: draft?.revision, hostPolicyDirty })
+  localEditing.current = { runtimeDirty, revision: draft?.revision, hostPolicyDirty }
+  useEffect(() => { onDirtyChange?.(runtimeDirty || hostPolicyDirty) }, [runtimeDirty, hostPolicyDirty, onDirtyChange])
 
   const running = overview?.status.gateway === 'running' || overview?.status.gateway === 'degraded'
   const interrupted = overview?.status.runtime_state === 'interrupted'
 
-  const load = async () => {
+  const load = useCallback(async (discard = false) => {
+    const generation = ++loadGeneration.current
     setLoading(true)
-    setError('')
     try {
       const [config, network, host, dnsSnapshot] = await Promise.all([
         api.config(),
@@ -81,23 +90,38 @@ export function QNAPNetworkPage({
         product.host_takeover ? request<QNAPHostRoutingStatus>('/api/v1/qnap-host-routing').catch(() => null) : Promise.resolve(null),
         request<DNSRuntime>('/api/v1/network/dns-runtime').catch(() => null),
       ])
-      setDraft(config)
+      if (generation !== loadGeneration.current) return
+      if (discard || !localEditing.current.runtimeDirty) {
+        setDraft(config)
+        setSavedConfig(config)
+        setRevisionConflict(false)
+      } else {
+        setRevisionConflict(config.revision !== localEditing.current.revision)
+      }
       setActual(network)
       setHostRouting(host)
       setDNSRuntime(dnsSnapshot)
-      if (host) {
+      if (host && (discard || !localEditing.current.hostPolicyDirty)) {
         setDNSMode(host.dns_mode || 'auto')
         setProtectTailscale(host.protect_tailscale !== false)
         setHostPolicyDirty(false)
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      if (generation === loadGeneration.current) setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
-      setLoading(false)
+      if (generation === loadGeneration.current) setLoading(false)
     }
-  }
+  }, [])
 
-  useEffect(() => { void load() }, [overview?.revision])
+  useEffect(() => { void load() }, [load, overview?.revision])
+  useEffect(() => () => { loadGeneration.current += 1 }, [])
+
+  const discardAndReload = () => {
+    if ((runtimeDirty || hostPolicyDirty) && !window.confirm(t('放弃当前修改并重新读取服务器配置吗？'))) return
+    setError('')
+    setMessage('')
+    void load(true)
+  }
 
   const patch = (next: Partial<ControlConfig>) => {
     setDraft(current => current ? { ...current, ...next } : current)
@@ -158,32 +182,22 @@ export function QNAPNetworkPage({
   }
 
   const saveRuntime = async () => {
-    if (!draft || busy) return
+    if (!draft || busy || revisionConflict) return
     setSaving(true)
     setError('')
     setMessage('')
-    let stoppedForSave = false
     try {
       const resolverError = validateResolverDraft(draft)
       if (resolverError) throw new Error(t(resolverError))
-      if (running) {
-        const stop = await api.gateway('stop')
-        await waitForOperation(stop.id)
-        stoppedForSave = true
-      }
-
       const ipv4OnlyDraft: ControlConfig = {
         ...draft,
         dns: { ...draft.dns, ipv6: false },
-        transparent: {
-          ...draft.transparent,
-          tun_ipv6: 'off',
-          ipv6_shared_l2_ready: false,
-        },
+        transparent: { ...draft.transparent, tun_ipv6: 'off', ipv6_shared_l2_ready: false },
       }
-      const saved = await api.saveConfig(ipv4OnlyDraft)
+      const operation = await api.applyRuntimeSettings(ipv4OnlyDraft)
+      const saved = await waitForOperation(operation.id)
       const reread = await api.config()
-      if (saved.revision !== reread.revision) throw new Error(t('配置保存后的版本校验失败，请重新读取后再试。'))
+      if (saved.config_revision !== reread.revision) throw new Error(t('配置保存后的版本校验失败，请重新读取后再试。'))
       const resolverSnapshot = (cfg: ControlConfig) => JSON.stringify({
         mode: cfg.dns.resolver_mode || 'system',
         allow: cfg.dns.resolver_allow_plaintext || false,
@@ -194,24 +208,28 @@ export function QNAPNetworkPage({
         nodeUpstreams: (cfg.dns.proxy_node_upstreams || []).map(upstream => ({ address: upstream.address.trim(), bootstrap_ipv4: upstream.bootstrap_ipv4?.trim() || '' })),
       })
       if (resolverSnapshot(ipv4OnlyDraft) !== resolverSnapshot(reread)) throw new Error(t('上游 DNS 保存后校验失败，请重新读取配置。'))
-      if (Boolean(ipv4OnlyDraft.mihomo.sniffer_enabled) !== Boolean(reread.mihomo.sniffer_enabled)
+      if (ipv4OnlyDraft.mihomo.store_fake_ip !== reread.mihomo.store_fake_ip
+        || Boolean(ipv4OnlyDraft.lan_proxy?.enabled) !== Boolean(reread.lan_proxy?.enabled)
+        || (ipv4OnlyDraft.lan_proxy?.socks_port ?? 7891) !== (reread.lan_proxy?.socks_port ?? 7891)
+        || Boolean(ipv4OnlyDraft.mihomo.sniffer_enabled) !== Boolean(reread.mihomo.sniffer_enabled)
         || (ipv4OnlyDraft.transparent.tun_stack ?? 'mixed') !== (reread.transparent.tun_stack ?? 'mixed')
         || (ipv4OnlyDraft.transparent.tun_congestion_controller ?? '') !== (reread.transparent.tun_congestion_controller ?? '')) {
         throw new Error(t('内核运行参数保存后校验失败，请重新读取配置。'))
       }
+      localEditing.current = { ...localEditing.current, runtimeDirty: false, revision: reread.revision }
       setDraft(reread)
+      setSavedConfig(reread)
 
-      if (stoppedForSave) {
-        const start = await api.gateway('start')
-        await waitForOperation(start.id)
+      if (saved.gateway_restarted) {
         onNotify({ tone: 'success', title: t('运行参数已保存'), message: t('网关已使用新配置重新启动。') })
       }
-      setMessage(t(stoppedForSave ? '配置已保存并重启网关。' : '配置已保存。'))
+      setMessage(t(saved.gateway_restarted ? '配置已保存并重启网关。' : '配置已保存。'))
       await Promise.all([load(), Promise.resolve(onChanged())])
     } catch (cause) {
       const failure = cause instanceof Error ? cause.message : String(cause)
       setError(failure)
       onNotify({ tone: 'error', title: t('保存运行参数失败'), message: failure })
+      void Promise.resolve(onChanged()).catch(() => {})
     } finally {
       setSaving(false)
     }
@@ -285,43 +303,31 @@ export function QNAPNetworkPage({
 
     {interrupted && <div className="notice warn" role="status"><strong>{t('网关状态待恢复')}</strong><p>{t('请在“总览”执行安全清理。')}</p></div>}
     {error && <div className="notice warn" role="alert"><strong>{t('操作未完成')}</strong><p>{error}</p></div>}
+    {revisionConflict && <div className="notice warn" role="alert">
+      <p>{t('服务器配置已更新。本地修改已保留，请重新读取后再保存。')}</p>
+      <button className="ui-button" type="button" onClick={discardAndReload} disabled={busy}>{t('重新读取')}</button>
+    </div>}
     {message && <div className="ok-notice" role="status"><strong>{t('操作完成')}</strong><p>{message}</p></div>}
 
     <section className="section qnap-network-section">
       <SectionTitle title="容器网络" subtitle="创建容器时确定 · 只读" />
-      {loading ? <div className="empty">{t('正在读取网络配置…')}</div> : <div className="inventory">
-        <span><strong>{t('容器接口')}</strong><br />{networkInterface}</span>
-        <span><strong>{t('OpenSurge IPv4')}</strong><br />{networkIPv4}</span>
-        <span><strong>{t('LAN')}</strong><br />{networkCIDR}</span>
-        <span><strong>{t('主路由')}</strong><br />{router}</span>
-      </div>}
+      {loading ? <div className="empty">{t('正在读取网络配置…')}</div> : <CardGrid>
+        <MetricCard label="容器接口" value={networkInterface} />
+        <MetricCard label="OpenSurge IPv4" value={networkIPv4} />
+        <MetricCard label="LAN" value={networkCIDR} />
+        <MetricCard label="主路由" value={router} />
+      </CardGrid>}
       <div className="notice"><strong>{t('容器网络由部署配置决定')} · {product.network_driver}</strong><p>{t('父网卡与静态网络在创建容器时绑定；容器内通常只显示 eth0。')}</p></div>
     </section>
 
     <section className="section qnap-dns-section">
       <SectionTitle title="DNS 服务" subtitle="SmartDNS 双视图 · 显示实际生效的 DNS 运行路径" />
-      <div className="inventory qnap-dns-overview" aria-label={t('DNS 实际运行状态')}>
-        <span>
-          <strong>{t('DNS 前门')}</strong>
-          <b className={dnsFrontendState === 'running' || dnsFrontendState === 'legacy-dnsmasq' ? 'ok' : ''}>{dnsFrontendLabel}</b>
-          <small>SmartDNS</small>
-        </span>
-        <span>
-          <strong>{t('LAN 监听')}</strong>
-          <b>{dnsListen}</b>
-          <small>UDP / TCP 53</small>
-        </span>
-        <span>
-          <strong>Gateway View</strong>
-          <b>Mihomo Fake-IP</b>
-          <small>{dnsRuntime?.gateway_upstream || t('未读取运行配置')}</small>
-        </span>
-        <span>
-          <strong>Resolver View</strong>
-          <b>Real-IP</b>
-          <small>{resolverUpstreamLabel}</small>
-        </span>
-      </div>
+      <CardGrid label={t('DNS 实际运行状态')}>
+        <MetricCard label="DNS 前门" value={dnsFrontendLabel} note="SmartDNS" tone={dnsFrontendState === 'running' || dnsFrontendState === 'legacy-dnsmasq' ? 'ok' : undefined} />
+        <MetricCard label="LAN 监听" value={dnsListen} note="UDP / TCP 53" />
+        <MetricCard label="Gateway View" value="Mihomo Fake-IP" note={dnsRuntime?.gateway_upstream || t('未读取运行配置')} />
+        <MetricCard label="Resolver View" value="Real-IP" note={resolverUpstreamLabel} />
+      </CardGrid>
       <div className="qnap-dns-detail-grid">
         <article className="qnap-dns-detail-card">
           <span><strong>{t('Resolver View 查询出口')}</strong><small>{t('来自已写入的 SmartDNS 配置')}</small></span>
@@ -369,8 +375,8 @@ export function QNAPNetworkPage({
           </div>
           <p className="muted">{t('预设只是配置示例，不是无污染认证。请选择你信任且在当前网络可达的服务商；Quad9 会过滤已知恶意域名。')}</p>
           {!resolverUpstreams.length && <Empty text="尚未添加上游 DNS" />}
-          <div className="ui-form-grid">
-            {resolverUpstreams.map((upstream, index) => <article className="ui-card smartdns-upstream-card" key={index}>
+          <div className="ui-form-grid ui-settings-list">
+            {resolverUpstreams.map((upstream, index) => <article className="ui-setting-card smartdns-upstream-card" key={index}>
               <FormField label={`${t('上游地址')} · ${index + 1}`}>
                 <input aria-label={`${t('上游地址')} ${index + 1}`} value={upstream.address} disabled={busy} spellCheck={false} autoCapitalize="none" placeholder="https://cloudflare-dns.com/dns-query" onChange={event => updateResolver(index, { address: event.target.value })} />
               </FormField>
@@ -388,7 +394,7 @@ export function QNAPNetworkPage({
             </article>)}
           </div>
           <p className="muted">{t('DoH：https://域名/dns-query；DoT：tls://域名:853。固定连接 IPv4 只用于连接，TLS 仍严格验证域名和证书；不依赖系统 DNS 引导。')}</p>
-          <article className="ui-card smartdns-option-card">
+          <article className="ui-setting-card smartdns-option-card">
             <div className="smartdns-setting">
               <strong>{t('允许明文 DNS')}</strong>
               <Switch label="允许明文 DNS" checked={draft.dns.resolver_allow_plaintext || false} disabled={busy} onChange={checked => patch({ dns: { ...draft.dns, resolver_allow_plaintext: checked } })} />
@@ -396,7 +402,7 @@ export function QNAPNetworkPage({
             <p className="muted">{t('明确允许后可填写 IPv4、udp://IPv4:53 或 tcp://IPv4:53。有加密上游时，明文只作为加密上游全部失败后的备选；仅填明文时无法防止途中污染。')}</p>
           </article>
           <div className="ui-form-grid">
-            <article className="ui-card smartdns-option-card">
+            <article className="ui-setting-card smartdns-option-card">
               <div className="smartdns-setting">
                 <strong>{t('上游 DNS 查询经过 OpenSurge 代理')}</strong>
                 <Switch label="上游 DNS 查询经过 OpenSurge 代理" checked={draft.dns.resolver_proxy_enabled || false} disabled={busy} onChange={checked => patch({ dns: { ...draft.dns, resolver_proxy_enabled: checked } })} />
@@ -407,7 +413,7 @@ export function QNAPNetworkPage({
               </FormField>}
               <p className="muted">{t('通过所选节点或策略组查询 DoH、DoT 或 TCP 上游，故障时不绕过代理直连。请选择使用代理节点的策略组；组内出口选择仍会影响实际路径。代理模式按可信上游的查询延迟选择答案，不使用 NAS 直连测速。')}</p>
             </article>
-            <article className="ui-card smartdns-option-card">
+            <article className="ui-setting-card smartdns-option-card">
               <div className="smartdns-setting">
                 <strong>{t('用 SmartDNS 替换 Mihomo DNS 上游')}</strong>
                 <Switch label="用 SmartDNS 替换 Mihomo DNS 上游" checked={draft.dns.mihomo_use_smartdns || false} disabled={busy} onChange={checked => patch({ dns: { ...draft.dns, mihomo_use_smartdns: checked } })} />
@@ -415,7 +421,7 @@ export function QNAPNetworkPage({
               <p className="muted">{t('覆盖订阅中的普通解析、直连解析和备用 DNS 上游，使用 SmartDNS 的真实解析结果；保留 Fake-IP、过滤规则、hosts 和 TUN DNS 劫持。关闭后恢复配置文件的 DNS 设置。')}</p>
             </article>
           </div>
-          {(integrationEnabled || proxyNodeUpstreams.length > 0) && <article className="ui-card smartdns-option-card">
+          {(integrationEnabled || proxyNodeUpstreams.length > 0) && <article className="ui-setting-card smartdns-option-card">
             <h4>{t('代理节点 DNS（直连）')}</h4>
             <p className="muted">{t('仅用于解析代理服务器域名和加密 DNS 的启动引导，始终直连；请选择当前网络能直接访问的加密上游。普通域名继续使用上方列表和代理设置。')}</p>
             {integrationEnabled && !proxyNodeUpstreams.length && <div className="notice" role="status">{t('尚未单独配置代理节点 DNS。旧配置运行时仍沿用普通列表中的加密上游，可能产生直连超时；请在保存前明确选择节点 DNS，不会自动添加其他服务商。')}</div>}
@@ -431,7 +437,7 @@ export function QNAPNetworkPage({
               </div>
             </div>
             <div className="ui-form-grid">
-              {proxyNodeUpstreams.map((upstream, index) => <article className="ui-card smartdns-upstream-card" key={index}>
+              {proxyNodeUpstreams.map((upstream, index) => <article className="ui-setting-card smartdns-upstream-card" key={index}>
                 <FormField label={`${t('节点 DNS 地址')} · ${index + 1}`}>
                   <input aria-label={`${t('节点 DNS 地址')} ${index + 1}`} value={upstream.address} disabled={busy} spellCheck={false} autoCapitalize="none" placeholder="https://dns.alidns.com/dns-query" onChange={event => updateNodeResolver(index, { address: event.target.value })} />
                 </FormField>
@@ -445,22 +451,22 @@ export function QNAPNetworkPage({
           <p className="muted">{t('加密上游的真实解析缓存可在重启后复用；修改上游、解析规则或代理配置会使用新缓存。允许明文时不保存缓存到磁盘。')}</p>
           <div className="notice">{t('两个开关默认关闭，互相独立。启用任一项后需单独配置代理节点 DNS，使用直连加密解析避免启动循环；上方代理开关只控制普通 DNS 查询。自定义模式不自动回退到系统或主路由 DNS。')}</div>
         </>}
-        <ActionBar status={t('已配置 {{count}} / 16 个上游', { count: resolverUpstreams.length })}><button className="ui-button ui-button--primary" type="button" aria-label={t('保存上游 DNS')} disabled={busy} onClick={() => void saveRuntime()}>{saving ? t('正在保存…') : t(running ? '保存并重启网关' : '保存上游 DNS')}</button></ActionBar>
+        <ActionBar status={t('已配置 {{count}} / 16 个上游', { count: resolverUpstreams.length })}><button className="ui-button ui-button--primary" type="button" aria-label={t('保存上游 DNS')} disabled={busy || revisionConflict} onClick={() => void saveRuntime()}>{saving ? t('正在保存…') : t(running ? '保存并重启网关' : '保存上游 DNS')}</button></ActionBar>
       </div>}
     </section>
 
     {product.host_takeover ? <section className="section qnap-host-takeover-section">
       <SectionTitle title="NAS 主机接管" subtitle="让 NAS 宿主机 IPv4 通过 OpenSurge" />
       {hostRouting ? <>
-        <div className="inventory">
-          <span><strong>{t('NAS 主机')}</strong><br />{hostRouting.host_ipv4 || '—'}{hostRouting.host_interface ? ` · ${hostRouting.host_interface}` : ''}</span>
-          <span><strong>{t('OpenSurge 下一跳')}</strong><br />{hostRouting.gateway_ipv4 || networkIPv4}</span>
-          <span><strong>{t('QTS 回退网关')}</strong><br />{hostRouting.fallback_gateway || router}</span>
-          <span><strong>{t('IPv4 DNS')}</strong><br />{hostDNSStatus}</span>
-        </div>
+        <CardGrid>
+          <MetricCard label="NAS 主机" value={hostRouting.host_ipv4 || '—'} note={hostRouting.host_interface} />
+          <MetricCard label="OpenSurge 下一跳" value={hostRouting.gateway_ipv4 || networkIPv4} />
+          <MetricCard label="QTS 回退网关" value={hostRouting.fallback_gateway || router} />
+          <MetricCard label="IPv4 DNS" value={hostDNSStatus} />
+        </CardGrid>
 
-        <div className="qnap-host-policy-grid">
-          <article className="qnap-host-policy-card qnap-host-dns-card">
+        <CardGrid columns="pair">
+          <article className="ui-setting-card qnap-host-dns-card">
             <span className="qnap-host-policy-copy">
               <strong>{t('NAS DNS 接管模式')}</strong>
               <small>{t(dnsMode === 'auto'
@@ -475,7 +481,7 @@ export function QNAPNetworkPage({
               <option value="host">{t('保留宿主 DNS')}</option>
             </select>
           </article>
-          <article className="qnap-host-policy-card qnap-host-tailscale-card">
+          <article className="ui-setting-card qnap-host-tailscale-card">
             <span className="qnap-host-policy-copy">
               <strong>{t('Tailscale 共存保护')}</strong>
               <small>{t('优先保留 Tailscale 的已有路由规则；不负责修改或修复 QTS 的系统 DNS。')}</small>
@@ -483,22 +489,17 @@ export function QNAPNetworkPage({
             </span>
             <Switch label="Tailscale 共存保护" checked={protectTailscale} disabled={busy} onChange={checked => { setProtectTailscale(checked); setHostPolicyDirty(true) }} />
           </article>
-        </div>
+        </CardGrid>
 
-        <div className="qnap-host-status-panel" aria-label={t('NAS 主机接管与 Tailscale 状态')}>
-          <div className="qnap-host-status-main">
-            <small>{t('NAS 主机接管')}</small>
-            <strong>{t(hostRouting.enabled ? '启用' : '未启用')}</strong>
-            <small>{t(hostRouting.enabled ? '公网 IPv4 经 OpenSurge' : hostRouting.desired ? '等待网关就绪' : 'QTS 路由保持不变')}</small>
-            {hostRouting.error && <small>{hostRouting.error}</small>}
-          </div>
-          <div><small>{t('Tailscale')}</small><strong>{t(hostRouting.tailscale_detected ? '已检测' : '未检测')}</strong><small>{hostRouting.tailscale_interface || t('共存保护待命')}</small></div>
-          <div><small>MagicDNS</small><strong>{t(hostRouting.tailscale_detected ? hostRouting.tailscale_dns_protected ? '已保护' : '需要检查' : '等待 Tailscale')}</strong><small>{t('保持宿主 VPN 优先级')}</small></div>
-          <div><small>{t('Tailnet 路由')}</small><strong>{t(hostRouting.tailscale_detected ? hostRouting.tailscale_routes_protected ? '已保护' : '需要检查' : '等待 Tailscale')}</strong><small>{t('避免被公网接管覆盖')}</small></div>
-        </div>
+        <CardGrid label={t('NAS 主机接管与 Tailscale 状态')}>
+          <MetricCard label="NAS 主机接管" value={t(hostRouting.enabled ? '启用' : '未启用')} note={hostRouting.error || t(hostRouting.enabled ? '公网 IPv4 经 OpenSurge' : hostRouting.desired ? '等待网关就绪' : 'QTS 路由保持不变')} />
+          <MetricCard label="Tailscale" value={t(hostRouting.tailscale_detected ? '已检测' : '未检测')} note={hostRouting.tailscale_interface || t('共存保护待命')} />
+          <MetricCard label="MagicDNS" value={t(hostRouting.tailscale_detected ? hostRouting.tailscale_dns_protected ? '已保护' : '需要检查' : '等待 Tailscale')} note={t('保持宿主 VPN 优先级')} />
+          <MetricCard label="Tailnet 路由" value={t(hostRouting.tailscale_detected ? hostRouting.tailscale_routes_protected ? '已保护' : '需要检查' : '等待 Tailscale')} note={t('避免被公网接管覆盖')} />
+        </CardGrid>
 
         <div className="ui-actions">
-          <button className="ui-button ui-button--primary" type="button" disabled={busy || !hostPolicyDirty} onClick={() => void saveHostPolicy()}>{t(hostRoutingBusy ? '正在保存…' : '保存接管策略')}</button>
+          <button className="ui-button" type="button" disabled={busy || !hostPolicyDirty} onClick={() => void saveHostPolicy()}>{t(hostRoutingBusy ? '正在保存…' : '保存接管策略')}</button>
           <button type="button" className={`ui-button ${hostRouting.desired ? 'ui-button--danger' : 'ui-button--primary'}`} disabled={busy || (!hostRouting.desired && (!hostRouting.supported || !running || !hostRouting.gateway_ready))} onClick={() => void toggleHostRouting()}>{t(hostRoutingBusy ? '正在切换…' : hostRouting.desired ? '停止 NAS 接管' : '让 NAS 使用 OpenSurge')}</button>
           <button className="ui-button" type="button" disabled={busy} onClick={() => void load()}>{t('刷新状态')}</button>
         </div>
@@ -508,18 +509,18 @@ export function QNAPNetworkPage({
 
     {draft && <section className="section qnap-runtime-section">
       <SectionTitle title="运行参数" subtitle="保存到 /data；运行中保存会重启网关" />
-      <div className="qnap-runtime-grid">
-        <article className="ui-card qnap-runtime-card">
+      <CardGrid columns="settings">
+        <article className="ui-setting-card">
           <strong className="qnap-runtime-title">Store fake-ip</strong>
           <Switch label="Store fake-ip" checked={draft.mihomo.store_fake_ip} disabled={busy} onChange={checked => patch({ mihomo: { ...draft.mihomo, store_fake_ip: checked } })} />
           <small className="qnap-runtime-note">{t('持久化 fake-ip 映射')}</small>
         </article>
-        <article className="ui-card qnap-runtime-card">
+        <article className="ui-setting-card">
           <strong className="qnap-runtime-title">{t('域名嗅探')}</strong>
           <Switch label={t('域名嗅探')} checked={draft.mihomo.sniffer_enabled ?? false} disabled={busy} onChange={checked => patch({ mihomo: { ...draft.mihomo, sniffer_enabled: checked } })} />
           <small className="qnap-runtime-note">{t('从 HTTP、TLS 和 QUIC 补充可识别的域名用于分流，保留原始目标地址。')}</small>
         </article>
-        <article className="ui-card qnap-runtime-card">
+        <article className="ui-setting-card">
           <strong className="qnap-runtime-title">{t('TUN 协议栈')}</strong>
           <select aria-label={t('TUN 协议栈')} value={draft.transparent.tun_stack ?? 'mixed'} disabled={busy || draft.transparent.mode !== 'tun'} onChange={event => patch({ transparent: { ...draft.transparent, tun_stack: event.target.value as typeof draft.transparent.tun_stack } })}>
             <option value="mixed">{t('Mixed（默认）')}</option>
@@ -529,7 +530,7 @@ export function QNAPNetworkPage({
           </select>
           <small className="qnap-runtime-note">{t('MIPS 为实验性用户态协议栈。')}</small>
         </article>
-        {draft.transparent.tun_stack === 'mips' && <article className="ui-card qnap-runtime-card">
+        {draft.transparent.tun_stack === 'mips' && <article className="ui-setting-card">
           <strong className="qnap-runtime-title">{t('TCP 拥塞控制')}</strong>
           <select aria-label={t('TCP 拥塞控制')} value={draft.transparent.tun_congestion_controller ?? ''} disabled={busy} onChange={event => patch({ transparent: { ...draft.transparent, tun_congestion_controller: event.target.value as typeof draft.transparent.tun_congestion_controller } })}>
             <option value="">{t('内核默认')}</option>
@@ -540,24 +541,25 @@ export function QNAPNetworkPage({
           </select>
           <small className="qnap-runtime-note">{t('仅对 MIPS 协议栈生效。')}</small>
         </article>}
-        <article className="ui-card qnap-runtime-card">
+        <article className="ui-setting-card">
           <strong className="qnap-runtime-title">TUN strict-route</strong>
           <Switch label="TUN strict-route" checked={draft.transparent.strict_route} disabled title="QNAP 的 Linux 路由由 OpenSurge 管理，Mihomo auto-route 被强制禁用；此开关无路由控制效果。" />
           <small className="qnap-runtime-note">{t('QNAP 由 OpenSurge 管理 Linux 路由；auto-route 禁用，此项不适用。')}</small>
         </article>
-        <article className="ui-card qnap-runtime-card qnap-runtime-card-wide qnap-runtime-socks-card">
+      </CardGrid>
+      <article className="ui-setting-card qnap-runtime-socks-card">
           <strong className="qnap-runtime-title">LAN SOCKS5 / SOCKS5H</strong>
           <Switch label="LAN SOCKS5 / SOCKS5H" checked={lanProxy.enabled} disabled={busy} onChange={checked => patch({ lan_proxy: { ...lanProxy, enabled: checked } })} />
           <small className="qnap-runtime-note">{t('仅开放独立 SOCKS listener，不暴露内部 mixed-port')}</small>
           <FormField label="LAN SOCKS 端口">
             <input aria-label={t('LAN SOCKS 端口')} type="number" min={1} max={65535} value={lanProxy.socks_port} disabled={busy} onChange={event => patch({ lan_proxy: { ...lanProxy, socks_port: Number(event.target.value) } })} />
           </FormField>
-          <p className="muted">{lanProxy.enabled
-            ? `socks5://${networkIPv4}:${lanProxy.socks_port} · socks5h://${networkIPv4}:${lanProxy.socks_port}`
-            : t('启用后，局域网客户端可使用 SOCKS5；使用 socks5h 时域名也交给代理端解析。')}</p>
-        </article>
-      </div>
-      <ActionBar><button className="ui-button" type="button" onClick={() => void load()} disabled={busy}>{t('重新读取')}</button><button className="ui-button ui-button--primary" type="button" onClick={() => void saveRuntime()} disabled={busy}>{saving ? t('正在保存…') : t(running ? '保存并重启网关' : '保存运行参数')}</button></ActionBar>
+        {lanProxy.enabled ? <div className="ui-copy-list">
+          <CopyValue label="SOCKS5" value={`socks5://${networkIPv4}:${lanProxy.socks_port}`} />
+          <CopyValue label="SOCKS5H" value={`socks5h://${networkIPv4}:${lanProxy.socks_port}`} />
+        </div> : <p className="muted">{t('启用后，局域网客户端可使用 SOCKS5；使用 socks5h 时域名也交给代理端解析。')}</p>}
+      </article>
+      <ActionBar><button className="ui-button" type="button" onClick={discardAndReload} disabled={busy}>{t('重新读取')}</button><button className="ui-button ui-button--primary" type="button" onClick={() => void saveRuntime()} disabled={busy || revisionConflict}>{saving ? t('正在保存…') : t(running ? '保存并重启网关' : '保存运行参数')}</button></ActionBar>
     </section>}
   </>
 }

@@ -7,11 +7,11 @@ OpenSurge for QNAP `v1.0.x` supports **IPv4 same-LAN manual gateway** as its sta
 Docker Hub:
 
 ```text
-zykhs/opensurge-for-qnap:1.0.0
+zykhs/opensurge-for-qnap:1.2.2
 zykhs/opensurge-for-qnap:latest
 ```
 
-The default Compose is pinned to `1.0.0`:
+Default Compose uses the published stable version `1.2.2`.
 
 ```text
 deploy/qnap/docker-compose.yml
@@ -20,7 +20,7 @@ deploy/qnap/docker-compose.yml
 Override it when needed:
 
 ```sh
-export OPENSURGE_IMAGE=zykhs/opensurge-for-qnap:1.0.0
+export OPENSURGE_IMAGE=zykhs/opensurge-for-qnap:1.2.2
 ```
 
 GitHub Releases also publish amd64/arm64 Docker archives, SPDX JSON SBOMs, `SHA256SUMS`, build provenance and SBOM attestations.

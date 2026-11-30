@@ -119,10 +119,10 @@ docker logs --tail 100 opensurge
 默认镜像：
 
 ```text
-zykhs/opensurge-for-qnap:1.0.0
+zykhs/opensurge-for-qnap:1.2.2
 ```
 
-如果 `1.0.0` 尚未正式发布，可先使用仓库 Releases 中的 `qnap-test-latest` 测试镜像。
+稳定版归档及 SHA256 见 [v1.2.2](https://github.com/zyk1172/OpenSurge-for-QNAP/releases/tag/v1.2.2)。验证开发分支功能时使用 [qnap-test-latest](https://github.com/zyk1172/OpenSurge-for-QNAP/releases/tag/qnap-test-latest)。
 
 ## 五、第一次打开 Web
 

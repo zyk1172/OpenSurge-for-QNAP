@@ -1,10 +1,15 @@
 import { product } from '../product'
 import { useEffect, useMemo, useState } from 'react'
 import { t } from '../i18n'
+import { ActionBar, CardGrid, CopyValue, FormField, MetricCard, SectionTitle, copyText } from './Common'
+
+type RemoteTokenScope = 'read' | 'manage'
 
 export type RemoteTokenStatus = {
   schema_version: number
   enabled: boolean
+  can_manage: boolean
+  scope?: RemoteTokenScope
   token_prefix?: string
   created_at?: string
   api_base: string
@@ -13,11 +18,12 @@ export type RemoteTokenStatus = {
 
 type RemoteTokenIssued = RemoteTokenStatus & { token: string }
 
-async function remoteAuthRequest<T>(method: 'GET' | 'POST' | 'DELETE'): Promise<T> {
+async function remoteAuthRequest<T>(method: 'GET' | 'POST' | 'DELETE', scope?: RemoteTokenScope): Promise<T> {
   const response = await fetch('/api/auth/remote-token', {
     method,
     credentials: 'same-origin',
     headers: method === 'GET' ? undefined : { 'Content-Type': 'application/json' },
+    body: scope ? JSON.stringify({ scope }) : undefined,
   })
   if (!response.ok) {
     let message = response.statusText
@@ -31,22 +37,8 @@ async function remoteAuthRequest<T>(method: 'GET' | 'POST' | 'DELETE'): Promise<
   return response.json() as Promise<T>
 }
 
-async function copyText(value: string) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(value)
-    return
-  }
-  const textarea = document.createElement('textarea')
-  textarea.value = value
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  document.execCommand('copy')
-  textarea.remove()
-}
-
 export function RemoteManagementCard() {
+  const [scope, setScope] = useState<RemoteTokenScope>('read')
   const [status, setStatus] = useState<RemoteTokenStatus | null>(null)
   const [issuedToken, setIssuedToken] = useState('')
   const [busy, setBusy] = useState(false)
@@ -55,7 +47,9 @@ export function RemoteManagementCard() {
 
   const load = async () => {
     try {
-      setStatus(await remoteAuthRequest<RemoteTokenStatus>('GET'))
+      const next = await remoteAuthRequest<RemoteTokenStatus>('GET')
+      setStatus(next)
+      setScope(next.scope ?? 'read')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }
@@ -89,7 +83,7 @@ export function RemoteManagementCard() {
     setError('')
     setCopied('')
     try {
-      const next = await remoteAuthRequest<RemoteTokenIssued>('POST')
+      const next = await remoteAuthRequest<RemoteTokenIssued>('POST', scope)
       setStatus(next)
       setIssuedToken(next.token)
     } catch (cause) {
@@ -116,29 +110,32 @@ export function RemoteManagementCard() {
   }
 
   return <section className="section qnap-remote-management" id="remote-management">
-    <div className="section-title-row">
-      <div>
-        <p className="eyebrow">{t('API ACCESS')}</p>
-        <h2>{t('局域网 API 令牌')}</h2>
-        <p className="muted">{t('供可信自动化客户端访问管理 API。')}</p>
-      </div>
-    </div>
+    <SectionTitle title="局域网 API 令牌" subtitle="供可信自动化客户端访问管理 API。" />
 
     {error && <div className="notice warn" role="alert"><strong>{t('管理 API 错误')}</strong><p>{error}</p></div>}
 
-    <div className="inventory remote-management-grid">
-      <span><strong>{t('API 地址')}</strong><code>{apiBase}</code></span>
-      <span><strong>{t('令牌')}</strong><br />{status?.enabled ? <code>{status.token_prefix}…</code> : t('未创建')}</span>
-      <span><strong>{t('能力清单')}</strong><code>{capabilities}</code></span>
-      <span><strong>{t('创建时间')}</strong><br />{status?.created_at ? new Date(status.created_at).toLocaleString() : '—'}</span>
+    <CardGrid columns="three">
+      <MetricCard label="令牌" value={status?.enabled ? `${status.token_prefix}…` : status ? t('未创建') : '—'} />
+      <MetricCard label="当前权限" value={status?.enabled ? t(status.scope === 'read' ? '只读诊断' : '完整管理') : '—'} />
+      <MetricCard label="创建时间" value={status?.created_at ? new Date(status.created_at).toLocaleString() : '—'} />
+    </CardGrid>
+    <div className="ui-copy-list">
+      <CopyValue label="API 地址" value={apiBase} />
+      <CopyValue label="能力清单" value={capabilities} />
     </div>
 
-    <div className="source-actions remote-management-actions">
-      <button className="remote-management-status-action" type="button" onClick={() => void copy('api', apiBase)}><span className={`mp-status-light ${status?.enabled ? 'ok' : ''}`} aria-hidden="true" />{copied === 'api' ? t('已复制') : t('复制 API 地址')}</button>
-      <button type="button" onClick={() => void copy('agent', connectionBlock)}>{copied === 'agent' ? t('已复制') : t('复制 AI 配置')}</button>
-      <button className="primary" type="button" disabled={busy} onClick={() => void rotate()}>{busy ? t('处理中…') : status?.enabled ? t('轮换令牌') : t('创建令牌')}</button>
-      <button className="danger" type="button" disabled={busy || !status?.enabled} onClick={() => void revoke()}>{t('撤销令牌')}</button>
-    </div>
+    {status && !status.can_manage && <p className="notice">{t('创建、轮换或撤销令牌需要登录管理，或由部署者显式启用局域网令牌管理。')}</p>}
+    {status?.can_manage && <FormField className="remote-token-scope" label="新令牌权限">
+      <select value={scope} disabled={busy} onChange={event => setScope(event.target.value as RemoteTokenScope)}>
+        <option value="read">{t('只读诊断')}</option>
+        <option value="manage">{t('完整管理')}</option>
+      </select>
+    </FormField>}
+    <ActionBar>
+      <button className="ui-button" type="button" onClick={() => void copy('agent', connectionBlock)}>{copied === 'agent' ? t('已复制') : t('复制 AI 配置')}</button>
+      <button className="ui-button ui-button--danger" type="button" disabled={busy || !status?.can_manage || !status.enabled} onClick={() => void revoke()}>{t('撤销令牌')}</button>
+      <button className="ui-button ui-button--primary" type="button" disabled={busy || !status?.can_manage} onClick={() => void rotate()}>{busy ? t('处理中…') : status?.enabled ? t('轮换令牌') : t('创建令牌')}</button>
+    </ActionBar>
 
     {issuedToken && <div className="notice warn" role="status">
       <strong>{t('请立即保存令牌；关闭后无法再次查看。')}</strong>

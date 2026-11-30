@@ -25,6 +25,11 @@
   --ui-space-5:20px;
   --ui-space-6:24px;
   --ui-radius-surface:12px;
+  --ui-metric-height:96px;
+  --ui-setting-height:112px;
+  --ui-row-height:48px;
+  --ui-grid-gap:16px;
+  --ui-panel-gap:24px;
   --ui-radius-card:var(--ui-radius-surface);
   --ui-neutral-card:rgba(22,24,32,.86);
   --ui-neutral-card-soft:rgba(27,29,38,.78);
@@ -32,7 +37,7 @@
   --ui-radius-control:8px;
   --ui-radius-compact:6px;
   --ui-radius-pill:999px;
-  --ui-control-height:38px;
+  --ui-control-height:40px;
   --ui-surface:rgba(17,20,28,.56);
   --ui-surface-soft:rgba(23,27,35,.44);
   --ui-surface-raised:rgba(20,23,33,.78);
@@ -1778,136 +1783,15 @@ html[data-product-target="qnap"] .workspace-canvas .qnap-host-status-main strong
   display:block!important;
   margin:0!important;
 }
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid{
-  display:grid!important;
-  grid-template-columns:repeat(4,minmax(0,1fr))!important;
-  gap:var(--ui-space-3)!important;
-  align-items:stretch!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid>.qnap-runtime-card{
-  display:flex!important;
-  min-height:94px!important;
-  height:94px!important;
-  box-sizing:border-box!important;
-  flex-direction:column!important;
-  align-items:flex-start!important;
-  justify-content:space-between!important;
-  gap:0!important;
-  padding:12px 14px!important;
-  overflow:hidden!important;
-  border:1px solid var(--ui-border)!important;
-  border-radius:var(--ui-radius-card)!important;
-  background-color:var(--ui-neutral-card-soft)!important;
-  background-image:linear-gradient(145deg,var(--ui-glass-highlight-soft),transparent 52%)!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid>.qnap-runtime-card-wide{
-  grid-column:span 2!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-title{
-  display:block!important;
-  width:100%!important;
-  margin:0!important;
-  color:var(--ui-text)!important;
-  font-size:var(--ui-font-card)!important;
-  line-height:1.2!important;
-  text-align:left!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-note{
-  display:block!important;
-  width:100%!important;
-  margin:0!important;
-  color:var(--ui-text-muted)!important;
-  font-size:var(--ui-font-caption)!important;
-  line-height:1.25!important;
-  text-align:left!important;
-  overflow:hidden!important;
-  text-overflow:ellipsis!important;
-  white-space:nowrap!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-card :is(.overlay-switch,.ui-switch-button){
-  align-self:flex-start!important;
-  margin:0!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid>.qnap-runtime-socks-card{
-  display:grid!important;
-  grid-template-columns:minmax(0,1fr) minmax(116px,.55fr) minmax(0,1.1fr)!important;
-  grid-template-rows:auto auto auto!important;
-  grid-template-areas:
-    "title port endpoint"
-    "toggle port endpoint"
-    "note port endpoint"!important;
-  align-items:center!important;
-  justify-items:stretch!important;
-  column-gap:12px!important;
-  row-gap:0!important;
-  padding-left:14px!important;
-  padding-right:14px!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-socks-card>.qnap-runtime-title{
-  grid-area:title!important;
-  min-width:0!important;
-  justify-self:start!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-socks-card>:is(.overlay-switch,.ui-switch-button){
-  grid-area:toggle!important;
-  justify-self:start!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-socks-card>.qnap-runtime-note{
-  grid-area:note!important;
-  min-width:0!important;
-  justify-self:start!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-socks-card>label{
-  grid-area:port!important;
-  display:grid!important;
-  gap:4px!important;
-  min-width:0!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-socks-card>label>span{
-  color:var(--ui-text-muted)!important;
-  font-size:var(--ui-font-caption)!important;
-  font-weight:750!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-socks-card>label>input{
-  width:100%!important;
-  min-width:0!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-socks-card>.muted{
-  grid-area:endpoint!important;
-  display:-webkit-box!important;
-  min-width:0!important;
-  margin:0!important;
-  overflow:hidden!important;
-  -webkit-box-orient:vertical!important;
-  -webkit-line-clamp:3!important;
-  line-height:1.35!important;
-}
 @media(max-width:1200px){
   .cloudflare-page .cloudflare-monitor-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
 @media(max-width:900px){
   .cloudflare-page .cloudflare-monitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-  html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 @media(max-width:600px){
-  .cloudflare-page .cloudflare-monitor-grid,
-  html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid{grid-template-columns:1fr!important}
-  html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid>.qnap-runtime-card{
-    height:auto!important;
-    gap:var(--ui-space-2)!important;
-  }
-  html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid>.qnap-runtime-card-wide{grid-column:auto!important}
-  html[data-product-target="qnap"] .workspace-canvas .qnap-runtime-grid>.qnap-runtime-socks-card{
-    grid-template-columns:minmax(0,1fr) auto!important;
-    grid-template-rows:auto auto auto auto!important;
-    grid-template-areas:
-      "title toggle"
-      "note note"
-      "port port"
-      "endpoint endpoint"!important;
-  }
+  .cloudflare-page .cloudflare-monitor-grid{grid-template-columns:1fr!important}
 }
-
 
 /* Legacy page selectors must not shrink selects below the global control
  * contract. This intentionally has enough specificity to beat old page CSS. */
@@ -2023,22 +1907,6 @@ html[data-product-target="qnap"] .workspace-canvas .gateway-service-state>.statu
   flex-shrink:0!important;
   border-radius:50%!important;
 }
-html[data-product-target="qnap"] .workspace-canvas .source-import-panel .source-import-card.local{
-  display:grid!important;
-  grid-template-rows:auto minmax(154px,1fr)!important;
-  align-content:stretch!important;
-  gap:12px!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .source-import-panel .source-import-card.local>.source-import-head{
-  margin-bottom:0!important;
-}
-html[data-product-target="qnap"] .workspace-canvas .source-import-panel .source-import-card.local>.source-dropzone{
-  width:100%!important;
-  min-height:154px!important;
-  height:100%!important;
-  margin-top:0!important;
-  align-self:stretch!important;
-}
 html[data-product-target="qnap"] .workspace-canvas .policy-group-nav{
   --qnap-policy-group-accent-a:var(--ui-info);
   --qnap-policy-group-accent-b:var(--ui-warning);
@@ -2057,3 +1925,182 @@ html[data-product-target="qnap"] .workspace-canvas .policy-group-nav button.poli
   color:var(--ui-text)!important;
   font-weight:850!important;
 }
+
+/* NAS page and card geometry shared by the rendered administration surfaces. */
+html[data-product-target="qnap"]{
+  --ui-font-page:1.5rem;
+  --ui-font-section:1.125rem;
+  --ui-text-muted:#aeb7c6;
+  --ui-motion-page:440ms;
+  --ui-motion-control:230ms;
+  --ui-motion-overlay:320ms;
+  --ui-ease:cubic-bezier(.2,.8,.24,1);
+}
+html[data-product-target="qnap"] .workspace-canvas .page-header{
+  min-height:96px!important;
+  padding:16px 24px!important;
+}
+html[data-product-target="qnap"] .workspace-canvas .page-header h1{
+  font-size:var(--ui-font-page)!important;
+  line-height:1.333!important;
+  overflow-wrap:anywhere;
+}
+html[data-product-target="qnap"] .workspace-canvas :is(.section,.ui-panel){
+  padding:var(--ui-space-4)!important;
+}
+html[data-product-target="qnap"] .workspace-canvas :is(.section,.ui-panel)+:is(.section,.ui-panel){
+  margin-top:var(--ui-panel-gap)!important;
+}
+html[data-product-target="qnap"] .workspace-canvas :is(.section-title,.ui-section-header,.section-title-row) h2{
+  font-size:var(--ui-font-section)!important;
+  line-height:1.444!important;
+}
+.ui-card-grid-frame{
+  container:card-grid / inline-size;
+  min-width:0;
+  margin-block:var(--ui-grid-gap);
+}
+.ui-card-grid{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--ui-grid-gap);
+  align-items:stretch;
+}
+.ui-card-grid--pair,
+.ui-card-grid--settings{grid-auto-rows:1fr}
+.ui-card-grid > *{min-width:0}
+.ui-metric-card,
+.ui-setting-card,
+.ui-import-card{
+  box-sizing:border-box;
+  min-width:0;
+  padding:var(--ui-space-4);
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-card);
+  background:var(--ui-neutral-card-soft);
+  color:var(--ui-text);
+  overflow-wrap:anywhere;
+}
+.ui-metric-card{
+  display:grid;
+  min-height:var(--ui-metric-height);
+  grid-template-rows:minmax(18px,auto) minmax(26px,auto) 1fr;
+  gap:var(--ui-space-1);
+  align-items:start;
+  box-shadow:inset 0 1px rgba(255,255,255,.04);
+}
+.ui-metric-card > :is(span,small){font-size:.75rem;line-height:1.5;color:var(--ui-text-muted)}
+.ui-metric-card > strong{font-size:1.25rem;line-height:1.3;font-variant-numeric:tabular-nums}
+.ui-metric-card[data-tone="ok"] > strong{color:var(--ui-success)}
+.ui-metric-card[data-tone="warn"] > strong{color:var(--ui-warning)}
+.ui-setting-card{
+  display:grid;
+  min-height:var(--ui-setting-height);
+  align-content:start;
+  gap:var(--ui-space-2);
+}
+.ui-setting-card > :is(select,input,.ui-field){min-width:0;max-width:100%}
+.ui-setting-card > .ui-switch-button{justify-self:start}
+.ui-setting-card > small,
+.ui-setting-card > span > small{
+  display:block;
+  color:var(--ui-text-muted);
+  font-size:.75rem;
+  line-height:1.5;
+}
+.ui-monitor-stack{display:grid;gap:var(--ui-grid-gap);margin-block:var(--ui-grid-gap)}
+.ui-monitor-stack > *{min-width:0;margin:0!important}
+.ui-monitor-stack .gateway-health-meta{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  flex:0 1 420px;
+  gap:var(--ui-space-2);
+}
+.ui-monitor-stack .gateway-meta{min-height:var(--ui-row-height)}
+.ui-monitor-stack .gateway-meta :is(small,strong){font-size:var(--ui-font-caption)}
+.ui-monitor-stack > .gateway-trend-card{min-height:240px!important}
+.ui-import-card{
+  display:grid;
+  grid-template-rows:auto 1fr auto;
+  gap:var(--ui-space-3);
+  align-items:stretch;
+}
+.ui-import-card .source-import-head{margin:0!important;min-height:40px}
+.ui-import-fields{display:grid;align-content:start;gap:var(--ui-space-2)}
+.ui-import-action{width:100%}
+.ui-upload-area.source-dropzone{
+  min-height:112px!important;
+  height:auto!important;
+  width:100%!important;
+  margin:0!important;
+  padding:var(--ui-space-3)!important;
+  border-radius:var(--ui-radius-card)!important;
+}
+html[data-product-target="qnap"] .workspace-canvas .source-subscription-manager{
+  padding:var(--ui-space-4);
+  margin:var(--ui-grid-gap) 0 0;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-card);
+}
+.ui-copy-list{display:grid;gap:var(--ui-space-2)}
+.ui-copy-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:var(--ui-space-2) var(--ui-space-3);
+  padding:var(--ui-space-2) var(--ui-space-3);
+  min-height:var(--ui-row-height);
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-control);
+}
+.ui-copy-row > div{min-width:0}
+.ui-copy-row code{display:block;white-space:normal;overflow-wrap:anywhere}
+.ui-copy-row small{color:var(--ui-text-muted)}
+.ui-copy-row > small{grid-column:1/-1}
+.ui-view-switch{display:flex;flex-wrap:wrap;gap:var(--ui-space-2);margin-block:var(--ui-grid-gap)}
+.ui-view-switch button[aria-pressed="true"]{background:var(--ui-accent-soft)!important;color:var(--ui-text)!important}
+html[data-product-target="qnap"] .workspace-canvas .proxy-node-grid{grid-auto-rows:1fr}
+html[data-product-target="qnap"] .workspace-canvas .proxy-node-grid .proxy-node{min-height:76px!important}
+html[data-product-target="qnap"] .workspace-canvas .connectivity-grid{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important;
+  grid-auto-rows:1fr;
+  gap:var(--ui-grid-gap)!important;
+}
+html[data-product-target="qnap"] .workspace-canvas :is(.diagnostic-connection-row,.diagnostic-log-panel>summary){
+  min-height:var(--ui-row-height)!important;
+}
+html[data-product-target="qnap"] .workspace-canvas :is(button,input,select,textarea,a,summary):focus-visible{
+  outline:2px solid var(--ui-accent-strong)!important;
+  outline-offset:2px;
+}
+@container card-grid (min-width:312px){
+  .ui-card-grid--metrics,.ui-card-grid--three{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container card-grid (min-width:640px){
+  .ui-card-grid--pair,.ui-card-grid--settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ui-card-grid--three{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container card-grid (min-width:1080px){
+  .ui-card-grid--metrics,.ui-card-grid--settings{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@supports (grid-template-rows:subgrid){
+  .ui-card-grid > .ui-metric-card{
+    grid-row:span 3;
+    grid-template-rows:subgrid;
+    row-gap:var(--ui-space-1);
+  }
+}
+@media (max-width:860px){
+  html[data-product-target="qnap"]{--ui-grid-gap:12px}
+  html[data-product-target="qnap"] .workspace-canvas .page-header{
+    min-height:0!important;
+    padding:var(--ui-space-4)!important;
+  }
+  .ui-metric-card,.ui-setting-card,.ui-import-card{padding:var(--ui-space-3)}
+  .ui-monitor-stack .gateway-health-main{
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:var(--ui-space-3);
+  }
+}
+
+.remote-token-scope{max-width:24rem;margin-block:var(--ui-grid-gap)}

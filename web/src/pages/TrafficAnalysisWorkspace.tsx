@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { DiagnosticSignals } from '../components/DiagnosticSignals'
-import { PageHeader, SectionTitle } from '../components/Common'
+import { CardGrid, MetricCard, PageHeader, SectionTitle } from '../components/Common'
 import type { Diagnostics, ProfileOverlay, ProxyGroup, ProxyHealthEntry } from '../types'
 import { t } from '../i18n'
 import { TrafficReportPanel } from './TrafficReportPanel'
@@ -33,7 +33,14 @@ const trafficPollIntervalMs = 1200
 const diagnosticPollIntervalMs = 15000
 
 export function TrafficAnalysisPage() {
-  const [reportOpen, setReportOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(() => new URLSearchParams(window.location.search).get('view') === 'report')
+  const selectView = (report: boolean) => {
+    const url = new URL(window.location.href)
+    if (report) url.searchParams.set('view', 'report')
+    else url.searchParams.delete('view')
+    window.history.replaceState(window.history.state, '', url)
+    setReportOpen(report)
+  }
   const [connections, setConnections] = useState<TrafficRecord[]>([])
   const [connectionError, setConnectionError] = useState('')
   const [details, setDetails] = useState<Diagnostics | null>(null)
@@ -87,20 +94,21 @@ export function TrafficAnalysisPage() {
   }
 
   useEffect(() => {
+    if (reportOpen) return
     void Promise.all([
       refreshTraffic(),
       loadManagementState().catch(cause => setError(cause instanceof Error ? cause.message : String(cause))),
     ])
-  }, [])
+  }, [reportOpen])
 
   useEffect(() => {
-    if (paused) return
+    if (paused || reportOpen) return
     const timer = window.setInterval(() => void refreshTraffic(), trafficPollIntervalMs)
     return () => window.clearInterval(timer)
-  }, [paused])
+  }, [paused, reportOpen])
 
   useEffect(() => {
-    if (paused) return
+    if (paused || reportOpen) return
     let active = true
     const load = () => void api.trafficDiagnostics().then(next => {
       if (active) setDetails(next)
@@ -108,7 +116,7 @@ export function TrafficAnalysisPage() {
     load()
     const timer = window.setInterval(load, diagnosticPollIntervalMs)
     return () => { active = false; window.clearInterval(timer) }
-  }, [paused])
+  }, [paused, reportOpen])
 
   useEffect(() => {
     historyRef.current = history
@@ -247,23 +255,24 @@ export function TrafficAnalysisPage() {
       eyebrow={t('流量分析')}
       title={t('连接与分流分析')}
       description={t('观察实时连接，解释“规则 → 策略组 → 实际出口”，并只把有明确证据的问题放进需要处理。正常 DIRECT、DNS 与局域网流量默认降噪。')}
-      action={<div className="traffic-panel-actions">
-        <button type="button" onClick={() => setPaused(value => !value)}>{t(paused ? '继续实时刷新' : '暂停实时刷新')}</button>
-        <button type="button" aria-expanded={reportOpen} aria-controls="traffic-report-panel" onClick={() => setReportOpen(value => !value)}>{t('上网统计')}</button>
-      </div>}
+      action={!reportOpen && <button className="ui-button" type="button" onClick={() => setPaused(value => !value)}>{t(paused ? '继续实时刷新' : '暂停实时刷新')}</button>}
     />
-    {reportOpen && <TrafficReportPanel />}
+    <div className="ui-view-switch" role="group" aria-label={t('流量视图')}>
+      <button className="ui-button" type="button" aria-pressed={!reportOpen} onClick={() => selectView(false)}>{t('实时连接')}</button>
+      <button className="ui-button" type="button" aria-pressed={reportOpen} onClick={() => selectView(true)}>{t('上网统计')}</button>
+    </div>
+    {reportOpen ? <TrafficReportPanel /> : <>
 
     {error && <div className="notice warn" role="alert"><strong>{t('流量分析暂不可用')}</strong><p>{error}</p></div>}
     {message && <div className="ok-notice" role="status"><strong>{t('操作完成')}</strong><p>{message}</p></div>}
     {connectionError && <div className="notice warn"><strong>{t('连接数据暂不可用')}</strong><p>{connectionError}</p></div>}
 
-    <section className="traffic-v3-summary" aria-label={t('流量分析概览')}>
-      <SummaryCard label={t('当前连接')} value={liveConnections.length} note={paused ? t('已暂停刷新') : t('约 1.2 秒刷新')} tone="neutral" />
-      <SummaryCard label={t('代理连接')} value={proxyConnections} note={t('实际链进入代理出口')} tone="proxy" />
-      <SummaryCard label={t('直连连接')} value={directConnections} note={t('正常 DIRECT 不进入问题列表')} tone="direct" />
-      <SummaryCard label={t('需要处理')} value={issues.length} note={issues.length ? t('仅显示有明确证据的问题') : t('当前未发现需要处理的分流问题')} tone={issues.length ? 'issue' : 'ok'} />
-    </section>
+    <CardGrid label={t('流量分析概览')}>
+      <MetricCard label={t('当前连接')} value={liveConnections.length} note={paused ? t('已暂停刷新') : t('约 1.2 秒刷新')} />
+      <MetricCard label={t('代理连接')} value={proxyConnections} note={t('实际链进入代理出口')} />
+      <MetricCard label={t('直连连接')} value={directConnections} note={t('正常 DIRECT 不进入问题列表')} />
+      <MetricCard label={t('需要处理')} value={issues.length} note={issues.length ? t('仅显示有明确证据的问题') : t('当前未发现需要处理的分流问题')} tone={issues.length ? 'warn' : 'ok'} />
+    </CardGrid>
 
     <section className="section traffic-v3-live-section">
       <div className="traffic-v3-section-head">
@@ -372,11 +381,8 @@ export function TrafficAnalysisPage() {
       onClose={() => setSelected(null)}
       onSave={saveOverride}
     />}
+    </>}
   </>
-}
-
-function SummaryCard({ label, value, note, tone }: { label: string; value: number; note: string; tone: 'neutral' | 'proxy' | 'direct' | 'issue' | 'ok' }) {
-  return <article className={`traffic-v3-summary-card tone-${tone}`}><small>{label}</small><strong>{value}</strong><span>{note}</span></article>
 }
 
 function RouteDistribution({ routes }: { routes: ReturnType<typeof aggregateTrafficRoutes> }) {

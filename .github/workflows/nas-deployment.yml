@@ -42,6 +42,11 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm test
           OPENSURGE_TARGET=nas pnpm build
+      - name: Test rendered NAS layouts and configuration flows
+        working-directory: web
+        run: |
+          pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm test:ui
   kernel:
     runs-on: ubuntu-latest
     timeout-minutes: 10

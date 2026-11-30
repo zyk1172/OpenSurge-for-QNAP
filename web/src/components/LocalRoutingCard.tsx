@@ -1,3 +1,4 @@
+import { isNASBuild } from '../product'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import type { LocalRouting, LocalRoutingMode, ProxyHealthEntry } from '../types'
@@ -69,8 +70,8 @@ export function LocalRoutingCard({
   const udpRejected = routing?.mode === 'global' && routing.udp_behavior === 'reject'
   const runtimeWarning = udpRejected ? '' : routing?.warning
   return <article className="this-mac local-routing-card">
-    <div className="source-head"><div><small>THIS MAC</small><h3>{t('出口方式')}</h3></div><span className="effect-badge live">{t('仅影响本机')}</span></div>
-    <p>{interfaceName || 'Mac'} · {lanIP || t('本机网络')}</p>
+    <div className="source-head"><div><small>{isNASBuild ? t('网关本机') : 'THIS MAC'}</small><h3>{t('出口方式')}</h3></div><span className="effect-badge live">{t('仅影响本机')}</span></div>
+    <p>{interfaceName || (isNASBuild ? t('网关本机') : 'Mac')} · {lanIP || t('本机网络')}</p>
     <div className="local-mode-switch" role="group" aria-label={t('这台 Mac 的出口方式')}>
       {(['rule', 'global', 'direct'] as const).map(mode => <button
         key={mode}
@@ -99,7 +100,7 @@ export function LocalRoutingCard({
     </div>}
     {udpRejected && <div className="notice warn local-routing-warning" role="alert">{t('当前固定出口不支持 UDP，部分应用可能无法联网。')}</div>}
     {(runtimeWarning || error) && <div className="notice warn local-routing-warning" role="alert">{error || runtimeWarning}</div>}
-    <ConnectionRefreshControl ariaLabel={t('刷新 Mac 本机连接')} disabled={!running || !routing} disabledReason={t('启动网关并读取本机设置后可以刷新连接。')} refresh={api.refreshLocalConnections} onRefreshed={onChanged} />
+    <ConnectionRefreshControl ariaLabel={t(isNASBuild ? '刷新网关本机连接' : '刷新 Mac 本机连接')} disabled={!running || !routing} disabledReason={t('启动网关并读取本机设置后可以刷新连接。')} refresh={api.refreshLocalConnections} onRefreshed={onChanged} />
     <button className="text-link" type="button" onClick={onPolicies}>{t('前往策略与节点健康')} →</button>
   </article>
 }

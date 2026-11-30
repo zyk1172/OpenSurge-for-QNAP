@@ -95,8 +95,17 @@ jobs:
             --output 'type=docker,dest=artifacts/OpenSurge-for-QNAP-${{ steps.version.outputs.version }}-${{ matrix.arch }}.tar' \
             .
 
-      - name: Load image for SBOM generation
-        run: docker load --input 'artifacts/OpenSurge-for-QNAP-${{ steps.version.outputs.version }}-${{ matrix.arch }}.tar'
+      - name: Verify archive image platform and metadata
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker load --input "artifacts/OpenSurge-for-QNAP-${VERSION}-${ARCH}.tar"
+          image="opensurge-for-qnap:${VERSION}"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "$PLATFORM"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")" = "$VERSION"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
@@ -144,13 +153,20 @@ jobs:
       - name: Resolve release version
         id: version
         run: printf 'tag=%s\nversion=%s\n' "$GITHUB_REF_NAME" "${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-      - name: Create release checksums
+      - name: Verify release artifacts and create checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           cd artifacts
-          sha256sum \
-            OpenSurge-for-QNAP-${{ steps.version.outputs.version }}-*.tar.gz \
-            OpenSurge-for-QNAP-${{ steps.version.outputs.version }}-*.spdx.json \
-            > SHA256SUMS
+          sha256_files=()
+          for arch in amd64 arm64; do
+            base="OpenSurge-for-QNAP-${VERSION}-${arch}"
+            gzip -t "${base}.tar.gz"
+            jq -e '.spdxVersion | startswith("SPDX-")' "${base}.spdx.json" > /dev/null
+            sha256_files+=("${base}.tar.gz" "${base}.spdx.json")
+          done
+          sha256sum "${sha256_files[@]}" > SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
       - name: Publish immutable stable release
         env:
           GH_TOKEN: ${{ github.token }}

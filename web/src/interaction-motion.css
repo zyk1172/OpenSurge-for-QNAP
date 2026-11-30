@@ -1,0 +1,61 @@
+/* Keep transforms off the layout boxes at rest, including pinned controls. */
+@media (prefers-reduced-motion:no-preference){
+  html[data-product-target="qnap"] .workspace-canvas > *{
+    animation:nas-page-reveal var(--ui-motion-page) var(--ui-ease) backwards;
+  }
+  html[data-product-target="qnap"] .workspace-canvas > :nth-child(2){animation-delay:55ms}
+  html[data-product-target="qnap"] .workspace-canvas > :nth-child(3){animation-delay:100ms}
+  html[data-product-target="qnap"] .workspace-canvas > :nth-child(4){animation-delay:140ms}
+  html[data-product-target="qnap"] .workspace-canvas > :nth-child(n+5){animation-delay:170ms}
+
+  html[data-product-target="qnap"] .app-shell :is(button,summary,a.sidebar-round-control){
+    transition:translate var(--ui-motion-control) var(--ui-ease),scale var(--ui-motion-control) var(--ui-ease),
+      background var(--ui-motion-control) ease,border-color var(--ui-motion-control) ease,
+      box-shadow var(--ui-motion-control) ease,filter var(--ui-motion-control) ease!important;
+  }
+  html[data-product-target="qnap"] .sidebar .nav-icon{
+    transition:translate var(--ui-motion-control) var(--ui-ease),rotate var(--ui-motion-control) var(--ui-ease);
+  }
+  html[data-product-target="qnap"] .sidebar button[aria-current="page"] .nav-icon{
+    animation:nas-nav-select 440ms var(--ui-ease);
+  }
+  html[data-product-target="qnap"] .app-shell :is(button,summary):not(:disabled):not([aria-disabled="true"]):active{
+    scale:.96;
+    filter:brightness(1.25);
+  }
+  html[data-product-target="qnap"] .app-shell :is(button,summary,input,select,textarea):focus-visible{
+    animation:nas-focus-in var(--ui-motion-control) var(--ui-ease) backwards;
+  }
+  html[data-product-target="qnap"] .ui-switch-button > i::after{
+    transition:transform 280ms cubic-bezier(.28,1.7,.43,1),background 180ms ease;
+  }
+  html[data-product-target="qnap"] .app-shell [role="dialog"]:not(.sidebar){
+    animation:nas-panel-open var(--ui-motion-overlay) var(--ui-ease) backwards;
+  }
+}
+
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  html[data-product-target="qnap"] .app-shell :is(button,summary,a.sidebar-round-control):not(:disabled):not([aria-disabled="true"]):hover{
+    translate:0 -2px;
+    filter:brightness(1.18);
+  }
+  html[data-product-target="qnap"] .sidebar nav button:hover .nav-icon{translate:3px 0;rotate:-8deg}
+}
+
+@media (max-width:860px) and (prefers-reduced-motion:no-preference){
+  html[data-product-target="qnap"] .mobile-nav-open > .sidebar{
+    animation:nas-drawer-slide 350ms var(--ui-ease) backwards;
+  }
+}
+
+@keyframes nas-page-reveal{
+  from{opacity:0;translate:0 22px;scale:.985}
+  to{opacity:1;translate:0 0;scale:1}
+}
+@keyframes nas-panel-open{
+  from{opacity:0;translate:0 14px;scale:.975}
+  to{opacity:1;translate:0 0;scale:1}
+}
+@keyframes nas-drawer-slide{from{translate:-100% 0}to{translate:0 0}}
+@keyframes nas-nav-select{0%{scale:.83;rotate:-15deg}50%{scale:1.17;rotate:8deg}100%{scale:1;rotate:0deg}}
+@keyframes nas-focus-in{from{outline-offset:-2px}to{outline-offset:2px}}

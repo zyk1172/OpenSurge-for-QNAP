@@ -1,8 +1,10 @@
 import { isNASBuild, product } from './product'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
 import { api, authenticationRequiredEvent, RequestError } from './api'
 import { CommandPalette } from './components/CommandPalette'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
+import { DeviceTrafficProvider } from './components/DeviceTrafficProvider'
+import { SpeedMonitor } from './components/SpeedMonitor'
 import { ConnectionRefreshPrompts, queueConnectionRefreshSuggestion, type ConnectionRefreshSuggestion, type ConnectionRefreshSuggestionItem } from './components/ConnectionRefreshPrompts'
 import { OperationNotifications, type OperationNotification, type OperationNotificationItem } from './components/OperationNotifications'
 import { OperationProgress } from './components/OperationProgress'
@@ -10,22 +12,24 @@ import { LanguageSelector } from './components/LanguageSelector'
 import { RecoveryBanner, StatusDot } from './components/Common'
 import { ShellIcon } from './components/ShellIcon'
 import { DashboardPage } from './pages/DashboardPage'
-import { CloudflareOptimizerPage } from './pages/CloudflareOptimizerPage'
-import { ConnectivityPage } from './pages/ConnectivityPage'
-import { DevicesPage } from './pages/DevicesPage'
-import { DiagnosticsPage } from './pages/DiagnosticsPage'
-import { TrafficAnalysisPage } from './pages/TrafficAnalysisPage'
-import { NetworkPage } from './pages/NetworkPage'
-import { QNAPNetworkPage } from './pages/QNAPNetworkPage'
-import { QNAPManagementPage } from './pages/QNAPManagementPage'
-import { PoliciesPage, type PoliciesViewState } from './pages/PoliciesPage'
-import { SourcesPage } from './pages/SourcesPage'
-import { QNAPSourcesPage } from './pages/QNAPSourcesPage'
-import { TutorialPage } from './pages/TutorialPage'
+import type { PoliciesViewState } from './pages/PoliciesPage'
 import { needsNetworkRecoveryWarning, statusLabel } from './status'
 import { operationStatusUnknownMessage } from './operations'
 import type { Overview } from './types'
 import { activateLanguage, cacheRequestedLanguage, initialRequestedLanguage, isRequestedLanguage, prepareLanguage, t, type RequestedLanguage } from './i18n'
+
+const CloudflareOptimizerPage = lazy(() => import('./pages/CloudflareOptimizerPage').then(module => ({ default: module.CloudflareOptimizerPage })))
+const ConnectivityPage = lazy(() => import('./pages/ConnectivityPage').then(module => ({ default: module.ConnectivityPage })))
+const DevicesPage = lazy(() => import('./pages/DevicesPage').then(module => ({ default: module.DevicesPage })))
+const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then(module => ({ default: module.DiagnosticsPage })))
+const NetworkPage = lazy(() => import('./pages/NetworkPage').then(module => ({ default: module.NetworkPage })))
+const TrafficAnalysisPage = lazy(() => import('./pages/TrafficAnalysisPage').then(module => ({ default: module.TrafficAnalysisPage })))
+const QNAPNetworkPage = lazy(() => import('./pages/QNAPNetworkPage').then(module => ({ default: module.QNAPNetworkPage })))
+const QNAPManagementPage = lazy(() => import('./pages/QNAPManagementPage').then(module => ({ default: module.QNAPManagementPage })))
+const PoliciesPage = lazy(() => import('./pages/PoliciesPage').then(module => ({ default: module.PoliciesPage })))
+const SourcesPage = lazy(() => import('./pages/SourcesPage').then(module => ({ default: module.SourcesPage })))
+const QNAPSourcesPage = lazy(() => import('./pages/QNAPSourcesPage').then(module => ({ default: module.QNAPSourcesPage })))
+const TutorialPage = lazy(() => import('./pages/TutorialPage').then(module => ({ default: module.TutorialPage })))
 
 type Page = 'dashboard' | 'network' | 'cloudflare' | 'sources' | 'devices' | 'policies' | 'management' | 'connectivity' | 'diagnostics' | 'traffic' | 'tutorial'
 type NetworkNavigationTarget = 'none' | 'control' | 'bottom'
@@ -61,6 +65,17 @@ function initialSidebarCompact() {
   return window.localStorage.getItem('opensurge-sidebar') === 'compact'
 }
 
+function animateButtonActivation(event: MouseEvent) {
+  if (!(event.target instanceof Element) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  const button = event.target.closest('button:not(:disabled):not([aria-disabled="true"]), summary, a.sidebar-round-control')
+  if (!button?.animate) return
+  button.animate([
+    { scale: '.95', filter: 'brightness(1.34)' },
+    { scale: '1.025', filter: 'brightness(1.16)', offset: .55 },
+    { scale: '1', filter: 'brightness(1)' },
+  ], { duration: 360, easing: 'cubic-bezier(.18,.85,.3,1)' })
+}
+
 function focusGatewayControl(target: Exclude<NetworkNavigationTarget, 'none'>) {
   const control = document.getElementById('gateway-control')
   if (!(control instanceof HTMLButtonElement)) return
@@ -86,7 +101,6 @@ export function App() {
   const [authenticationRequired, setAuthenticationRequired] = useState(false)
   const [language, setLanguage] = useState<RequestedLanguage>(initialRequestedLanguage)
   const [languageChanging, setLanguageChanging] = useState(false)
-  const [devicesDirty, setDevicesDirty] = useState(false)
   const [policiesViewState, setPoliciesViewState] = useState<PoliciesViewState>({ search: '', scope: 'global', activeGroup: null })
   const [sleepPreventionChanging, setSleepPreventionChanging] = useState(false)
   const [notifications, setNotifications] = useState<OperationNotificationItem[]>([])
@@ -100,9 +114,71 @@ export function App() {
   const languageGeneration = useRef(0)
   const policiesScrollPosition = useRef<number | null>(null)
   const pageRef = useRef(page)
-  const devicesDirtyRef = useRef(devicesDirty)
+  const pageDirty = useRef(false)
+  const pageLocation = useRef(window.location.pathname + window.location.search + window.location.hash)
+  const drawerRef = useRef<HTMLElement>(null)
+  const drawerCloseRef = useRef<HTMLButtonElement>(null)
+  const drawerButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreDrawerFocus = useRef(false)
   pageRef.current = page
-  devicesDirtyRef.current = devicesDirty
+
+  const markPageDirty = useCallback((dirty: boolean) => { pageDirty.current = dirty }, [])
+  const allowPageChange = useCallback((next: Page) => {
+    if (next === pageRef.current) return true
+    const prompt = pageRef.current === 'devices'
+      ? '设备页还有尚未保存的修改，确定离开并放弃这些修改吗？'
+      : '当前页面有尚未保存的修改。确定放弃修改并离开吗？'
+    if (pageDirty.current && !window.confirm(t(prompt))) return false
+    pageDirty.current = false
+    if (pageRef.current === 'policies') policiesScrollPosition.current = window.scrollY
+    return true
+  }, [])
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!pageDirty.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!sidebarOpen) {
+      if (restoreDrawerFocus.current) {
+        restoreDrawerFocus.current = false
+        drawerButtonRef.current?.focus({ preventScroll: true })
+      }
+      return
+    }
+    restoreDrawerFocus.current = true
+    drawerCloseRef.current?.focus({ preventScroll: true })
+    const mobile = window.matchMedia?.('(max-width: 860px)')
+    const onBreakpoint = (event: MediaQueryListEvent) => {
+      if (!event.matches) setSidebarOpen(false)
+    }
+    mobile?.addEventListener?.('change', onBreakpoint)
+    return () => mobile?.removeEventListener?.('change', onBreakpoint)
+  }, [sidebarOpen])
+
+  const handleDrawerKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!sidebarOpen) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setSidebarOpen(false)
+      return
+    }
+    if (event.key !== 'Tab') return
+    const controls = Array.from(drawerRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') ?? [])
+      .filter(control => control.getClientRects().length > 0)
+    const boundary = event.shiftKey ? controls[0] : controls.at(-1)
+    if (boundary && document.activeElement === boundary) {
+      event.preventDefault()
+      const next = event.shiftKey ? controls.at(-1) : controls[0]
+      next?.focus()
+    }
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'dark'
@@ -132,13 +208,13 @@ export function App() {
 
   useEffect(() => {
     const openCommandPalette = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
+      if (sidebarOpen || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
       event.preventDefault()
       setCommandOpen(current => !current)
     }
     window.addEventListener('keydown', openCommandPalette)
     return () => window.removeEventListener('keydown', openCommandPalette)
-  }, [])
+  }, [sidebarOpen])
 
   const commitLanguage = useCallback(async (nextLanguage: RequestedLanguage) => {
     await prepareLanguage(nextLanguage)
@@ -199,43 +275,73 @@ export function App() {
 
   useEffect(() => {
     if (authenticationRequired) return
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), 8000)
-    const events = typeof EventSource === 'undefined' ? null : new EventSource('/api/v1/events')
-    events?.addEventListener('state', () => void refresh())
-    const onPop = () => {
-      const next = currentPage()
-      if (pageRef.current === 'devices' && next !== 'devices' && devicesDirtyRef.current && !window.confirm(t('设备页还有尚未保存的修改，确定离开并放弃这些修改吗？'))) {
-        history.pushState({}, '', '/devices')
+    let events: EventSource | null = null
+    let fetching = false
+    let lastRefresh = 0
+    const refreshVisible = async () => {
+      if (fetching || document.visibilityState === 'hidden') return
+      fetching = true
+      try {
+        await refresh()
+      } finally {
+        fetching = false
+        lastRefresh = Date.now()
+      }
+    }
+    const updateSubscription = () => {
+      if (document.visibilityState === 'hidden') {
+        events?.close()
+        events = null
         return
       }
-      if (pageRef.current === 'devices' && next !== 'devices') setDevicesDirty(false)
-      if (pageRef.current === 'policies' && next !== 'policies') policiesScrollPosition.current = window.scrollY
+      void refreshVisible()
+      if (!events && typeof EventSource !== 'undefined') {
+        events = new EventSource('/api/v1/events')
+        events.addEventListener('state', () => void refreshVisible())
+      }
+    }
+    updateSubscription()
+    document.addEventListener('visibilitychange', updateSubscription)
+    const timer = window.setInterval(() => {
+      if (events?.readyState !== 1 || Date.now() - lastRefresh >= 30_000) void refreshVisible()
+    }, 8000)
+    return () => {
+      window.clearInterval(timer)
+      events?.close()
+      document.removeEventListener('visibilitychange', updateSubscription)
+    }
+  }, [authenticationRequired, refresh])
+
+  useEffect(() => {
+    const onPop = () => {
+      const next = currentPage()
+      if (!allowPageChange(next)) {
+        history.pushState({}, '', pageLocation.current)
+        return
+      }
+      pageLocation.current = window.location.pathname + window.location.search + window.location.hash
       setPage(next)
       setSidebarOpen(false)
       setCommandOpen(false)
     }
     window.addEventListener('popstate', onPop)
-    return () => {
-      window.clearInterval(timer)
-      events?.close()
-      window.removeEventListener('popstate', onPop)
-    }
-  }, [authenticationRequired, refresh])
+    return () => window.removeEventListener('popstate', onPop)
+  }, [allowPageChange])
 
   const go = (next: Page, networkTarget: NetworkNavigationTarget = 'none') => {
+    if (!allowPageChange(next)) return
     setSidebarOpen(false)
+    const destination = `/${next}${networkNavigationHash(networkTarget)}`
     if (next === page) {
       if (networkTarget !== 'none') {
-        history.replaceState({}, '', `/${next}${networkNavigationHash(networkTarget)}`)
+        history.replaceState({}, '', destination)
+        pageLocation.current = destination
         focusGatewayControl(networkTarget)
       }
       return
     }
-    if (page === 'devices' && next !== 'devices' && devicesDirty && !window.confirm(t('设备页还有尚未保存的修改，确定离开并放弃这些修改吗？'))) return
-    if (page === 'devices' && next !== 'devices') setDevicesDirty(false)
-    if (page === 'policies' && next !== 'policies') policiesScrollPosition.current = window.scrollY
-    history.pushState({}, '', `/${next}${networkNavigationHash(networkTarget)}`)
+    history.pushState({}, '', destination)
+    pageLocation.current = destination
     setPage(next)
   }
 
@@ -303,14 +409,15 @@ export function App() {
   const observeNav = availableNav.filter(item => item.group === 'observe')
   const gatewayRunning = overview?.status.gateway === 'running' || overview?.status.gateway === 'degraded'
 
-  return <div className={`app-shell ${sidebarCompact ? 'sidebar-compact' : ''} ${sidebarOpen ? 'mobile-nav-open' : ''}`}>
+  return <DeviceTrafficProvider gateway={gatewayRunning ? 'running' : overview?.status.gateway} enabled={!authenticationRequired && (page === 'dashboard' || (qnapBuild && gatewayRunning))}>
+    <div className={`app-shell ${sidebarCompact ? 'sidebar-compact' : ''} ${sidebarOpen ? 'mobile-nav-open' : ''}`} onClickCapture={qnapBuild ? animateButtonActivation : undefined}>
     <div className="app-wallpaper" aria-hidden="true"><span className="wallpaper-orb one" /><span className="wallpaper-orb two" /><span className="wallpaper-orb three" /></div>
-    <button type="button" className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />
-    <aside className="sidebar">
+    {sidebarOpen && <div className="mobile-nav-backdrop" aria-hidden="true" onClick={() => setSidebarOpen(false)} />}
+    <aside ref={drawerRef} id="main-navigation" className="sidebar" role={sidebarOpen ? 'dialog' : undefined} aria-modal={sidebarOpen || undefined} aria-label={sidebarOpen ? t('主导航') : undefined} onKeyDown={handleDrawerKey}>
       <div className="sidebar-brand-row">
         <div className="brand"><img className="brand-mark" src="/opensurge-icon.png" alt="" aria-hidden="true" /><div><strong>OpenSurge</strong><small>{qnapBuild ? product.name.replace('OpenSurge ', '') : 'for Mac'}</small></div></div>
         <button type="button" className="sidebar-collapse" aria-label="Toggle compact navigation" aria-pressed={sidebarCompact} onClick={() => setSidebarCompact(current => !current)}><ShellIcon name="collapse" /></button>
-        <button type="button" className="mobile-sidebar-close" aria-label="Close sidebar navigation" onClick={() => setSidebarOpen(false)}>×</button>
+        <button ref={drawerCloseRef} type="button" className="mobile-sidebar-close" aria-label={t('关闭导航')} onClick={() => setSidebarOpen(false)}>×</button>
       </div>
       <div className="sidebar-nav-scroll">
         <small className="nav-section-label">{t('控制')}</small>
@@ -336,10 +443,10 @@ export function App() {
         <div className="sidebar-status"><StatusDot status={overview?.status.gateway ?? 'unreachable'} /><div><strong>{gatewayStatus}</strong><small>{`${releaseTag} Wind Rose`}</small></div></div>
       </>}
     </aside>
-    <main className="workspace">
+    <main className="workspace" inert={sidebarOpen}>
       <header className="workspace-toolbar">
         <div className="workspace-toolbar-start">
-          <button type="button" className="mobile-menu-button" aria-label="Open navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><ShellIcon name="menu" /></button>
+          <button ref={drawerButtonRef} type="button" className="mobile-menu-button" aria-label={t('打开导航')} aria-controls="main-navigation" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><ShellIcon name="menu" /></button>
           <button type="button" className="global-search-trigger" aria-label={t('打开快速跳转')} onClick={() => setCommandOpen(true)}>
             <ShellIcon name="search" />
             <span className="global-search-copy"><strong>{t('搜索页面、功能或状态…')}</strong><small>{t(activeItem.label)}</small></span>
@@ -352,30 +459,34 @@ export function App() {
           {!qnapBuild && overview?.recovery.required && needsNetworkRecoveryWarning(overview.recovery.stage) && <RecoveryBanner recovery={overview.recovery.stage} onOpen={() => go('network', 'control')} />}
           {error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button onClick={() => void refresh()}>{t('重试')}</button></div>}
           <PageErrorBoundary key={page}>
+            <Suspense fallback={<section className="section" role="status">{t('正在加载页面…')}</section>}>
             {page === 'dashboard' && <DashboardPage overview={overview} onChanged={refresh} onOpenNetwork={action => go('network', action === 'cleanup' ? 'control' : action === 'stop' ? 'bottom' : 'none')} />}
             {page === 'network' && (qnapBuild
-              ? <QNAPNetworkPage overview={overview} onChanged={refresh} onNavigate={() => go('sources')} onNotify={notify} />
+              ? <QNAPNetworkPage overview={overview} onChanged={refresh} onNavigate={() => go('sources')} onNotify={notify} onDirtyChange={markPageDirty} />
               : <NetworkPage overview={overview} onChanged={refresh} onNavigate={() => go('devices')} onNotify={notify} />)}
-            {page === 'cloudflare' && qnapBuild && <CloudflareOptimizerPage />}
+            {page === 'cloudflare' && qnapBuild && <CloudflareOptimizerPage onDirtyChange={markPageDirty} />}
             {page === 'sources' && (qnapBuild
-              ? <QNAPSourcesPage overview={overview} onChanged={refresh} onNotify={notify} />
+              ? <QNAPSourcesPage overview={overview} onChanged={refresh} onNotify={notify} onDirtyChange={markPageDirty} />
               : <SourcesPage overview={overview} onChanged={refresh} onNotify={notify} />)}
-            {page === 'devices' && <DevicesPage overview={overview} onChanged={refresh} onNavigate={go} onDirtyChange={setDevicesDirty} onNotify={notify} />}
+            {page === 'devices' && <DevicesPage overview={overview} onChanged={refresh} onNavigate={go} onDirtyChange={markPageDirty} onNotify={notify} />}
             {page === 'policies' && <PoliciesPage overview={overview} onChanged={refresh} onSuggestConnectionRefresh={suggestConnectionRefresh} viewState={policiesViewState} onViewStateChange={updatePoliciesViewState} restoreScrollY={policiesScrollPosition.current} onScrollPositionChange={updatePoliciesScrollPosition} />}
             {page === 'management' && qnapBuild && <QNAPManagementPage />}
             {page === 'connectivity' && <ConnectivityPage overview={overview} onChanged={refresh} />}
             {page === 'diagnostics' && <DiagnosticsPage overview={overview} />}
             {page === 'traffic' && <TrafficAnalysisPage />}
             {page === 'tutorial' && qnapBuild && <TutorialPage />}
+                      </Suspense>
           </PageErrorBoundary>
         </>}
       </div>
     </main>
     <CommandPalette open={commandOpen} activeID={page} items={commandItems} onClose={() => setCommandOpen(false)} onSelect={selectCommandItem} />
-    {!authenticationRequired && <div className="bottom-right-stack">
+    {!authenticationRequired && <div className="bottom-right-stack" inert={sidebarOpen || commandOpen}>
       <ConnectionRefreshPrompts suggestions={connectionRefreshSuggestions} onDismiss={dismissConnectionRefreshSuggestion} onRefreshed={refresh} />
       <OperationProgress onOpenDiagnostics={() => go('diagnostics')} />
+      {qnapBuild && <SpeedMonitor gateway={overview?.status.gateway} />}
     </div>}
-    <OperationNotifications notifications={notifications} onDismiss={dismissNotification} />
-  </div>
+    <div inert={sidebarOpen}><OperationNotifications notifications={notifications} onDismiss={dismissNotification} /></div>
+    </div>
+  </DeviceTrafficProvider>
 }

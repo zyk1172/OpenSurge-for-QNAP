@@ -13,6 +13,8 @@ const durationOptions = [
 const states = {
   running: '采集中',
   complete: '采集完成',
+  partial: '仅采集到部分数据',
+  no_data: '没有有效采样',
   stopped: '已提前结束',
   interrupted: '采集已中断，显示已保存的数据',
 } as const
@@ -95,6 +97,11 @@ export function TrafficReportPanel() {
         {t(states[report.state])} · {new Date(report.started_at).toLocaleString()} – {new Date(running ? report.scheduled_end : report.observed_until).toLocaleString()}
         {' · '}{t('{{rows}} 条合并记录 · {{samples}} 次有效采样 · {{missed}} 次采样失败', { rows: String(report.row_count), samples: String(report.samples), missed: String(report.missed_samples) })}
       </p>
+      {report.samples > 0 && <p className="muted">
+        {t('最后一次有效采样')} <time dateTime={report.observed_until}>{new Date(report.observed_until).toLocaleString()}</time>
+      </p>}
+      {report.samples === 0 && !running && <p className="notice warn">{t('本次没有有效采样。请确认网关和 Mihomo 正在运行后重试。')}</p>}
+      {report.missed_samples > 0 && report.samples > 0 && report.state !== 'partial' && <p className="notice warn">{t('仅采集到部分数据')}</p>}
       {report.truncated && <p className="notice warn">{t('达到采集容量上限，报告包含部分数据。')}</p>}
       {report.last_error && <p className="notice warn">{report.last_error}</p>}
       {report.save_error && <p className="notice warn">{t('报告写入失败，请先下载现有数据。')} {report.save_error}</p>}

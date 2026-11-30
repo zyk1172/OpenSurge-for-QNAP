@@ -321,10 +321,36 @@ jobs:
             http://127.0.0.1:18080/api/remote/v1/overview)" = "401"
           test "$(curl -sS -o /tmp/body -w '%{http_code}' -X POST \
             -H 'Origin: http://127.0.0.1:18080' \
-            http://127.0.0.1:18080/api/auth/remote-token)" = "201"
+            http://127.0.0.1:18080/api/auth/remote-token)" = "403"
           test "$(curl -sS -o /tmp/body -w '%{http_code}' -X DELETE \
             -H 'Origin: http://127.0.0.1:18080' \
-            http://127.0.0.1:18080/api/auth/remote-token)" = "200"
+            http://127.0.0.1:18080/api/auth/remote-token)" = "403"
+      - name: Apply and read back stopped NAS runtime settings
+        run: |
+          base=http://127.0.0.1:18080
+          curl -fsS "$base/api/v1/config" > /tmp/opensurge-config.json
+          revision="$(jq -er .revision /tmp/opensurge-config.json)"
+          jq '.mihomo.sniffer_enabled |= not' /tmp/opensurge-config.json > /tmp/opensurge-runtime-settings.json
+          id="$(curl -fsS "$base/api/v1/config/runtime/apply" \
+            -H "Origin: $base" -H 'Content-Type: application/json' -H "If-Match: \"$revision\"" \
+            --data-binary @/tmp/opensurge-runtime-settings.json | jq -er .id)"
+          for i in $(seq 1 20); do
+            curl -fsS "$base/api/v1/operations/$id" > /tmp/opensurge-runtime-operation.json
+            state="$(jq -er .state /tmp/opensurge-runtime-operation.json)"
+            if [ "$state" != running ]; then
+              break
+            fi
+            sleep 1
+          done
+          jq -e '.state == "succeeded" and .gateway_restarted != true' /tmp/opensurge-runtime-operation.json
+          curl -fsS "$base/api/v1/config" > /tmp/opensurge-config-applied.json
+          new_revision="$(jq -er .config_revision /tmp/opensurge-runtime-operation.json)"
+          test "$new_revision" != "$revision"
+          test "$new_revision" = "$(jq -er .revision /tmp/opensurge-config-applied.json)"
+          test "$(jq .mihomo.sniffer_enabled /tmp/opensurge-runtime-settings.json)" = "$(jq .mihomo.sniffer_enabled /tmp/opensurge-config-applied.json)"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/api/v1/config/runtime/apply" \
+            -H "Origin: $base" -H 'Content-Type: application/json' -H "If-Match: \"$revision\"" \
+            --data-binary @/tmp/opensurge-runtime-settings.json)" = 409
       - name: Exercise Linux network discovery
         run: |
           curl -fsS \
@@ -356,8 +382,14 @@ jobs:
             sleep 1
           done
 
-          docker exec opensurge-ci-recreated grep -q 'lan_ip: "10.55.0.2"' /data/config/opensurge.yaml
-          docker exec opensurge-ci-recreated grep -q 'lan_cidr: "10.55.0.0/24"' /data/config/opensurge.yaml
+          recreated_config="$(docker exec opensurge-ci-recreated curl -fsS http://127.0.0.1:8080/api/v1/config)"
+          applied_revision="$(jq -er .config_revision /tmp/opensurge-runtime-operation.json)"
+          printf '%s\n' "$recreated_config" | jq -e --arg revision "$applied_revision" '
+            .revision == $revision and
+            .gateway.lan_ip == "10.55.0.2" and
+            .gateway.lan_prefix_len == 24 and
+            .gateway.interface == "eth0"
+          ' >/dev/null
           docker exec opensurge-ci-recreated grep -q 'upstream_gateway: "10.55.0.1"' /data/config/opensurge.yaml
           docker exec opensurge-ci-recreated test ! -e /data/web-auth/admin.json
           docker exec opensurge-ci-recreated curl -fsS http://127.0.0.1:8080/api/v1/overview >/dev/null

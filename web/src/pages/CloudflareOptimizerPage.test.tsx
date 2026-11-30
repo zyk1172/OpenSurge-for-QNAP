@@ -79,8 +79,8 @@ describe('CloudflareOptimizerPage', () => {
     const { container } = render(<CloudflareOptimizerPage />)
     expect(await screen.findByRole('heading', { name: '持续监控' })).toBeTruthy()
 
-    expect(container.querySelector('.ui-summary-grid')).toBeTruthy()
-    expect(container.querySelectorAll('.ui-panel').length).toBe(4)
+    expect(container.querySelectorAll('.ui-card-grid--three .ui-metric-card')).toHaveLength(3)
+    expect(container.querySelectorAll('.ui-panel').length).toBe(5)
     expect(container.querySelector('.ui-card.cloudflare-target-editor')).toBeTruthy()
     expect(screen.getByLabelText('域名列表')).toBeTruthy()
     expect(container.querySelectorAll('.ui-table-wrap .ui-table').length).toBe(2)

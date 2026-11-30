@@ -12,7 +12,7 @@
 
 ## 1. 镜像和部署文件
 
-正常用户无需在 NAS 构建。使用包含本次多 NAS 改动的 CI 镜像归档，核对随附 SHA256 后 `docker load`。旧版 `1.0.0` 或旧 `qnap-test-latest` 不能直接当作已包含此功能；镜像仓库暂保留历史名称 `opensurge-for-qnap`。
+正常用户无需在 NAS 构建。使用包含本次多 NAS 改动的 CI 镜像归档，核对随附 SHA256 后 `docker load`。按对应发布说明或构建版本确认镜像包含多 NAS 支持；镜像仓库暂保留历史名称 `opensurge-for-qnap`。
 
 ```sh
 gzip -dc OpenSurge-for-QNAP-test-amd64.tar.gz | docker load

@@ -97,6 +97,8 @@ export type GatewayPlan = { schema_version: number; revision: string; topology: 
 export type Operation = {
   id: string; kind: string; state: string; error?: string
   phase?: string; phase_started_at?: string; notices?: string[]
+  config_revision?: string; gateway_restarted?: boolean
+  rollback?: { config_restored: boolean; previous_gateway_ready: boolean; restart_attempted: boolean; gateway_state: string }
   created_at?: string; updated_at?: string
 }
 export type MihomoRecoveryStatus = { state: 'idle' | 'observing' | 'recovering' | 'failed'; reason?: 'process_missing' | 'controller_refused' | 'dns_missing' | 'gateway_incomplete' | 'data_plane_missing' | 'dns_unresponsive'; error?: string }
@@ -383,7 +385,7 @@ export type TrafficReportRow = {
   first_seen: string; last_seen: string; connections: number; upload_bytes: number; download_bytes: number
 }
 export type TrafficReportStatus = {
-  state: 'running' | 'complete' | 'stopped' | 'interrupted'; started_at: string; scheduled_end: string; observed_until: string
+  state: 'running' | 'complete' | 'partial' | 'no_data' | 'stopped' | 'interrupted'; started_at: string; scheduled_end: string; observed_until: string
   samples: number; missed_samples: number; last_error?: string; save_error?: string; truncated: boolean; row_count: number
 }
 export type TrafficReport = TrafficReportStatus & { rows: TrafficReportRow[] }

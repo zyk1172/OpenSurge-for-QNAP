@@ -152,14 +152,12 @@ export function mergeTrafficHistory(previous: TrafficRecord[], current: TrafficR
 }
 
 export function classifyTrafficRoute(record: TrafficRecord): TrafficRouteKind {
-  const routeText = [record.rule, record.rule_payload, ...record.chains].join(' ').toUpperCase()
-  const destination = record.destination_ip.trim()
-  const connectionType = record.connection_type.toLowerCase()
-  if (routeText.includes('REJECT') || routeText.includes('REJECT-DROP')) return 'reject'
-  if (record.chains.some(chain => /(^|[-_])DNS([-_]|$)|DNS-OUT/i.test(chain)) || connectionType === 'dns' || record.destination_port === '53') return 'dns'
-  if (isPrivateDestination(destination)) return 'lan'
-  if (record.chains.some(chain => chain.trim().toUpperCase() === 'DIRECT') || routeText.includes(' DIRECT')) return 'direct'
-  if (record.chains.length > 0) return 'proxy'
+  const egress = record.chains[0]?.trim().toUpperCase()
+  if (egress === 'REJECT' || egress === 'REJECT-DROP' || egress === 'REJECT-TINYGIF') return 'reject'
+  if (egress === 'DNS' || egress === 'DNS-OUT' || egress === 'DNS_OUT' || record.connection_type.toLowerCase() === 'dns' || record.destination_port === '53') return 'dns'
+  if (isPrivateDestination(record.destination_ip.trim())) return 'lan'
+  if (egress === 'DIRECT') return 'direct'
+  if (egress) return 'proxy'
   return 'unknown'
 }
 

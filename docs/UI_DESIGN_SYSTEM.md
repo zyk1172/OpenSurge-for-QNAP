@@ -40,8 +40,8 @@ OpenSurge 使用 React 原生组件和 CSS token 实现同一架构原则。
 
 | Role | Size | Weight | 用途 |
 | --- | ---: | ---: | --- |
-| Page title | 26px | 650 | 页面 H1 |
-| Section title | 16px | 650 | Panel 标题 |
+| Page title | 24px / 32px | 650 | NAS 页面 H1 |
+| Section title | 18px / 26px | 650 | NAS Panel 标题 |
 | Card title | 14px | 650 | 卡片/状态标题 |
 | Body | 13px | 400–550 | 正文 |
 | Control | 13px | 600 | 按钮/输入控件 |
@@ -67,9 +67,11 @@ OpenSurge 使用 React 原生组件和 CSS token 实现同一架构原则。
 
 统一步进：`4 / 8 / 12 / 16 / 20 / 24px`。
 
+主面板间距为 24px。卡片组桌面间距为 16px，窄屏为 12px。同组指标卡共享列宽和行高，长文本换行并撑开整行。导入卡和设置卡在单列及多行布局中也保持组内等高。
+
 ### Controls
 
-桌面默认高度为 `38px`；窄屏/触控布局为 `44px`。按钮和输入共享控制圆角与 focus ring。
+按钮、输入和选择控件桌面高度以 `40px` 为基准，窄屏触控高度为 `44px`。按钮和输入共享控制圆角与 focus ring。电源、指标及行内次要动作继续使用各自的紧凑形态。
 
 ### Alignment
 
@@ -84,17 +86,16 @@ OpenSurge 使用 React 原生组件和 CSS token 实现同一架构原则。
 
 ### Application chrome stability
 
-侧边栏展开/收起属于同一个控件状态转换。折叠按钮在两种状态下必须保持相同的垂直基线，只允许图标方向和侧栏宽度变化，不允许通过 `position:absolute`、`top` 或额外上边距把按钮移动到另一行。折叠按钮是次要控制，尺寸应小于普通 38px 操作按钮，但仍保留清晰的 focus ring 和点击反馈。
+侧边栏展开或收起时，折叠按钮保持相同的垂直基线和清晰的焦点轮廓。移动端导航打开后聚焦关闭按钮，Tab 在抽屉内循环，Esc 关闭后焦点回到打开按钮。
 
 ### Motion
 
-- Page enter：180ms；
-- Overlay/Dialog：160ms；
-- 普通 control feedback：160ms；
-- Standard easing：`cubic-bezier(.2,.8,.2,1)`；
-- Exit easing：`cubic-bezier(.4,0,1,1)`。
+- NAS 页面内容按层依次进入，基础过渡 440ms，组间错时最多 170ms。
+- 弹层开启使用 320ms，菜单抽屉滑入使用 350ms。
+- 普通按钮悬停和焦点过渡使用 230ms，点击有 360ms 的缩放回弹与亮度反馈。
+- 右下角网速采用双面积图。桌面默认展开，窄屏折叠为两项实时读数。新样本到达时图线与数值同步过渡。
 
-遵守 `prefers-reduced-motion`。
+系统启用 `prefers-reduced-motion` 时直接显示更新后的状态和数值。
 
 ## Surface 层级
 
@@ -112,6 +113,15 @@ Panel / Page Header 采用统一的液态玻璃材质：半透明 surface、轻�
 
 Panel 内部的次级对象。使用 `.ui-card`。默认是静态表面：**不移动、不自动增加阴影**。
 
+| 组件 | 尺寸基准 | 组内布局 |
+| --- | ---: | --- |
+| 指标卡 `MetricCard` | 96px 最小高度 | 标签、数值、说明按行对齐 |
+| 设置卡 `.ui-setting-card` | 112px 最小高度 | 标题、控件、说明从上到下 |
+| 导入卡 `.ui-import-card` | 同行等高 | 标题与底部主动作对齐 |
+| 列表行 | 48px 最小高度 | 长值可换行，动作位置一致 |
+
+`CardGrid` 根据内容区实际宽度切换为单列、双列或四列。指标组从 312px 起双列，从 1080px 起四列。并排导入卡和设置卡从 640px 起双列。设置卡从 1080px 起四列。三张摘要卡在内容区达到 640px 时同排显示。
+
 ### Interactive Card
 
 只有整卡本身可以点击、导航或选择时，才增加 `.ui-interactive`。Hover 上浮约 4px，并提升 border/shadow。
@@ -128,6 +138,8 @@ Dialog、Command Palette、sticky action bar 等浮层使用 raised surface 和 
 
 - `PageHeader`
 - `Panel`
+- `CardGrid` 和 `MetricCard`
+- `CopyValue`，复制未截断的原值
 - `SectionHeader`
 - `SectionTitle`（兼容旧页面，视觉契约映射到 `SectionHeader`）
 - `FormField`
@@ -180,7 +192,7 @@ Dialog、Command Palette、sticky action bar 等浮层使用 raised surface 和 
 
 Cloudflare Optimizer 是新设计系统的第一张完整样板页面：
 
-- summary 使用 `.ui-summary-grid`；
+- 摘要使用 `CardGrid` 和 `MetricCard`；
 -主要分区使用 `Panel`；
 - 标题使用 `SectionHeader`；
 - 表单使用 `FormField` + `.ui-form-grid`；
@@ -211,4 +223,4 @@ Cloudflare Optimizer 是新设计系统的第一张完整样板页面：
 10. 普通业务正文不得回退到 7–9px 微字号，Caption 下限按 11px 标准执行；
 11. 设备、规则库、规则集等历史页面的可见 surface / control 不得再出现旧绿色硬编码主题，状态色除外，统一从 `--ui-*` token 派生。
 
-在浏览器视觉回归基础设施加入前，CI 至少通过 React/Vitest、TypeScript 和 QNAP production build；视觉回归应作为后续门槛加入。
+Multi-NAS CI 通过 Chromium 校验 320、390、768、1024、1440px 下的卡片几何、导航键盘操作和配置冲突流程。在 `web` 目录可运行 `OPENSURGE_TARGET=nas pnpm build`、`pnpm exec playwright install chromium` 和 `pnpm test:ui` 复现。

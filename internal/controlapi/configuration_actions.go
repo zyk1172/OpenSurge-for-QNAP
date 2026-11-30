@@ -586,6 +586,20 @@ func applyControlConfig(configPath, revision string, payload []byte) (string, er
 	} else if exists {
 		return "", fmt.Errorf("gateway must be stopped before editing network configuration")
 	}
+	candidate, createdPolicy, err := prepareControlConfig(configPath, cfg, input)
+	if err == nil {
+		err = writeAtomic(configPath, []byte(config.Render(candidate)), 0o640)
+	}
+	if err != nil {
+		if createdPolicy != "" {
+			_ = os.Remove(createdPolicy)
+		}
+		return "", err
+	}
+	return fileDigest(configPath), nil
+}
+
+func prepareControlConfig(configPath string, cfg config.Config, input ControlConfig) (config.Config, string, error) {
 	cfg.Gateway.Mode = input.Gateway.Mode
 	cfg.Gateway.Interface = input.Gateway.Interface
 	cfg.Gateway.LANIP = input.Gateway.LANIP
@@ -625,7 +639,7 @@ func applyControlConfig(configPath, revision string, payload []byte) (string, er
 		cfg.DNS.MihomoUseSmartDNS = *input.DNS.MihomoUseSmartDNS
 	}
 	if input.DNS.ProxyNodeUpstreams != nil && len(cfg.DNS.ProxyNodeUpstreams) == 0 && (cfg.DNS.ResolverProxyEnabled || cfg.DNS.MihomoUseSmartDNS) {
-		return "", fmt.Errorf("dns.proxy_node_upstreams requires an explicit encrypted resolver while SmartDNS integration is enabled")
+		return config.Config{}, "", fmt.Errorf("dns.proxy_node_upstreams requires an explicit encrypted resolver while SmartDNS integration is enabled")
 	}
 	if input.Mihomo.StoreFakeIP != nil {
 		cfg.Mihomo.StoreFakeIP = *input.Mihomo.StoreFakeIP
@@ -662,7 +676,7 @@ func applyControlConfig(configPath, revision string, payload []byte) (string, er
 		policyPath := filepath.Join(filepath.Dir(configPath), "data", "device-policy.json")
 		created, err := device.CreateEmptyPolicyFile(policyPath)
 		if err != nil {
-			return "", err
+			return config.Config{}, "", err
 		}
 		if created {
 			createdPolicy = policyPath
@@ -676,32 +690,17 @@ func applyControlConfig(configPath, revision string, payload []byte) (string, er
 	// Without this second pass, enabling IPv6 from the Web UI is incorrectly
 	// rejected as an unsupported legacy packet-broker configuration.
 	if err := config.Normalize(&cfg); err != nil {
-		if createdPolicy != "" {
-			_ = os.Remove(createdPolicy)
-		}
-		return "", err
+		return config.Config{}, createdPolicy, err
 	}
 	if err := config.Validate(cfg); err != nil {
-		if createdPolicy != "" {
-			_ = os.Remove(createdPolicy)
-		}
-		return "", err
+		return config.Config{}, createdPolicy, err
 	}
 	// Resolve the selected DNS proxy against the effective profile before
 	// persisting it; otherwise an unknown target would fail only at restart.
 	if cfg.DNS.ResolverProxyEnabled || cfg.DNS.MihomoUseSmartDNS {
 		if _, err := mihomo.RenderConfig(cfg); err != nil {
-			if createdPolicy != "" {
-				_ = os.Remove(createdPolicy)
-			}
-			return "", err
+			return config.Config{}, createdPolicy, err
 		}
 	}
-	if err := writeAtomic(configPath, []byte(config.Render(cfg)), 0o640); err != nil {
-		if createdPolicy != "" {
-			_ = os.Remove(createdPolicy)
-		}
-		return "", err
-	}
-	return fileDigest(configPath), nil
+	return cfg, createdPolicy, nil
 }

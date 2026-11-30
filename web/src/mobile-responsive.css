@@ -113,13 +113,12 @@
     border-radius:0 22px 22px 0!important;
     background:color-mix(in srgb,var(--ui-surface,#12131c) 96%,transparent)!important;
     box-shadow:28px 0 72px rgba(0,0,0,.46)!important;
-    transform:translate3d(-104%,0,0)!important;
-    transition:transform .22s ease!important;
+    transform:translate3d(0,0,0)!important;
     overflow:hidden!important;
   }
 
-  html[data-product-target="qnap"] .mobile-nav-open .sidebar{
-    transform:translate3d(0,0,0)!important;
+  html[data-product-target="qnap"] .app-shell:not(.mobile-nav-open) > .sidebar{
+    display:none!important;
   }
 
   html[data-product-target="qnap"] .mobile-nav-backdrop{
@@ -450,7 +449,6 @@
   html[data-product-target="qnap"] .provider-status-list,
   html[data-product-target="qnap"] .overlay-summary,
   html[data-product-target="qnap"] .qnap-host-status-panel,
-  html[data-product-target="qnap"] .qnap-runtime-grid,
   html[data-product-target="qnap"] .ui-summary-grid,
   html[data-product-target="qnap"] .diagnostic-summary-grid{
     grid-template-columns:repeat(2,minmax(0,1fr))!important;
@@ -507,10 +505,7 @@
 
   /* QNAP network + sources */
   html[data-product-target="qnap"] .qnap-host-policy-grid>.source-import-card,
-  html[data-product-target="qnap"] .qnap-runtime-grid>.qnap-runtime-card{
-    min-height:0!important;
-    height:auto!important;
-  }
+
 
   html[data-product-target="qnap"] .source-location{
     display:grid!important;
@@ -1049,9 +1044,7 @@
   html[data-product-target="qnap"] .provider-status-list,
   html[data-product-target="qnap"] .overlay-summary,
   html[data-product-target="qnap"] .qnap-host-status-panel,
-  html[data-product-target="qnap"] .qnap-runtime-grid,
   html[data-product-target="qnap"] .ui-summary-grid,
-  html[data-product-target="qnap"] .diagnostic-summary-grid,
   html[data-product-target="qnap"] .policy-health-overview{
     grid-template-columns:1fr!important;
   }
@@ -1178,4 +1171,8 @@
   html[data-product-target="qnap"] .mobile-nav-backdrop{
     transition:none!important;
   }
+}
+
+@media (max-width:860px){
+  html[data-product-target="qnap"] .workspace-canvas{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))!important}
 }

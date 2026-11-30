@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -189,5 +190,57 @@ func TestRemoteCapabilitiesRequireTokenAndDescribeManagementSurface(t *testing.T
 		if !strings.Contains(body, want) {
 			t.Fatalf("capabilities missing %q: %s", want, body)
 		}
+	}
+}
+
+func TestRemoteTokenAdminAndDiagnosticsScope(t *testing.T) {
+	var upstreamCalls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamCalls.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer upstream.Close()
+	server, err := New(Options{Upstream: upstream.URL, ControlToken: "internal", AuthDir: t.TempDir(),
+		DisableAuthentication: true, QNAPOnly: true, NASPlatform: "synology"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(method, suffix, token string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://192.168.2.241"+suffix, nil)
+		req.Header.Set("Origin", "http://192.168.2.241")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		server.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	for _, method := range []string{http.MethodPost, http.MethodDelete} {
+		if rec := request(method, "/api/auth/remote-token", ""); rec.Code != http.StatusForbidden {
+			t.Errorf("%s token admin = %d, want 403", method, rec.Code)
+		}
+	}
+	token, _, err := server.remoteTokens.rotateScope(remoteReadScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := request(http.MethodGet, remoteAPIPrefix+"/capabilities", token)
+	payload := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(payload, "/diagnostics") ||
+		strings.Contains(payload, "/gateway/start") || strings.Contains(payload, "/config/file") ||
+		strings.Contains(payload, "/qnap-host-routing") || strings.Contains(payload, "GET|POST") {
+		t.Fatalf("unexpected read scope capabilities: %s", payload)
+	}
+	for _, operation := range []struct{ method, path string }{
+		{http.MethodPost, "/gateway/start"},
+		{http.MethodPost, "/doctor"},
+		{http.MethodGet, "/config/file"},
+		{http.MethodGet, "/qnap-host-routing"},
+	} {
+		if rec := request(operation.method, remoteAPIPrefix+operation.path, token); rec.Code != http.StatusNotFound {
+			t.Errorf("%s %s = %d, want 404", operation.method, operation.path, rec.Code)
+		}
+	}
+	if rec := request(http.MethodGet, remoteAPIPrefix+"/diagnostics", token); rec.Code != http.StatusNoContent || upstreamCalls.Load() != 1 {
+		t.Errorf("allowed diagnostics status = %d, upstream calls = %d", rec.Code, upstreamCalls.Load())
 	}
 }

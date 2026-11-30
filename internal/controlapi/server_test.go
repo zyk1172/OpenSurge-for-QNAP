@@ -2228,6 +2228,28 @@ func TestStateEventCarriesConfigGatewayAndRecoveryState(t *testing.T) {
 	}
 }
 
+func TestStateEventReusesLiveStatusSampleAcrossSubscribers(t *testing.T) {
+	server := newTestServer(t)
+	probes := 0
+	server.gatewayStatus = func(context.Context, config.Config) (gateway.Status, error) {
+		probes++
+		return gateway.Status{Gateway: "running"}, nil
+	}
+	for range 3 {
+		state, err := server.sharedStateEvent(t.Context())
+		if err != nil || state.Gateway != "running" {
+			t.Fatalf("event = %#v, err = %v", state, err)
+		}
+	}
+	if probes != 1 {
+		t.Fatalf("status probes = %d, want 1", probes)
+	}
+	server.stateEvents.at = time.Now().Add(-2 * stateEventInterval)
+	if _, err := server.sharedStateEvent(t.Context()); err != nil || probes != 2 {
+		t.Fatalf("refresh probes = %d, err = %v", probes, err)
+	}
+}
+
 func TestClientAcceptanceRequiresLeaseDNSAndTUNEvidence(t *testing.T) {
 	server := newTestServer(t)
 	cfg, err := config.LoadRuntime(server.configPath)

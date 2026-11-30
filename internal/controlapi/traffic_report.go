@@ -42,6 +42,16 @@ type trafficReportStatus struct {
 	RowCount      int       `json:"row_count"`
 }
 
+func (status trafficReportStatus) completedState() string {
+	if status.Samples == 0 {
+		return "no_data"
+	}
+	if status.MissedSamples > 0 || status.Truncated {
+		return "partial"
+	}
+	return "complete"
+}
+
 type trafficReportKey struct {
 	Source   string `json:"source_ip"`
 	DeviceID string `json:"device_id,omitempty"`
@@ -109,6 +119,8 @@ func (r *trafficReports) load() {
 		if err := readJSON(r.path, &saved); err == nil {
 			if saved.State == "running" {
 				saved.State = "interrupted"
+			} else if saved.State == "complete" {
+				saved.State = saved.completedState()
 			}
 			r.latest = &saved
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -492,6 +504,9 @@ func (c *trafficReportCollector) report() trafficReport {
 		return strings.Compare(a.Target, b.Target)
 	})
 	report.RowCount = len(report.Rows)
+	if report.State == "complete" {
+		report.State = report.completedState()
+	}
 	return report
 }
 

@@ -607,7 +607,7 @@ func (m Manager) reload(ctx context.Context) error {
 		!trackedProcessRunning(deps, state.PIDMihomo, state.MihomoProcessFingerprint, mihomoManager.Running) {
 		return fmt.Errorf("gateway is degraded; reload requires SmartDNS, mihomo, and enabled DHCP to be running")
 	}
-	if err := m.validateReloadCandidate(ctx); err != nil {
+	if err := m.ValidateReloadCandidate(ctx); err != nil {
 		return &ReloadError{Phase: ReloadValidation, Err: err}
 	}
 	if err := m.stop(ctx); err != nil {
@@ -779,7 +779,9 @@ func archiveMihomoLog(path string, _ time.Time) (string, error) {
 	return strings.TrimSuffix(path, ext) + "-previous" + ext, nil
 }
 
-func (m Manager) validateReloadCandidate(ctx context.Context) error {
+// ValidateReloadCandidate validates generated configuration in an isolated
+// directory while the current gateway is still serving clients.
+func (m Manager) ValidateReloadCandidate(ctx context.Context) error {
 	ReportProgress(ctx, "validating_network")
 	parent := filepath.Dir(m.paths.Dir)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
@@ -847,6 +849,11 @@ func (m Manager) Stop(ctx context.Context) error {
 		return fmt.Errorf("stop requires root privileges")
 	}
 	return m.withLifecycleLock(func() error { return m.stop(ctx) })
+}
+
+// StopLocked is for configuration transactions holding the runtime lifecycle lock.
+func (m Manager) StopLocked(ctx context.Context) error {
+	return m.stop(ctx)
 }
 
 func (m Manager) stop(ctx context.Context) error {
