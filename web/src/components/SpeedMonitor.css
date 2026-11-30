@@ -1,6 +1,10 @@
 .speed-monitor{
-  justify-self:end;
-  width:min(100%,302px);
+  align-self:stretch;
+  flex:0 0 auto;
+  width:100%;
+  min-width:0;
+  margin:8px 0 0;
+  isolation:isolate;
   box-sizing:border-box;
   color:var(--ui-text);
   border:1px solid color-mix(in srgb,var(--ui-accent) 44%,var(--ui-border));
@@ -14,8 +18,8 @@
   align-items:center;
   gap:8px;
   width:100%;
-  padding:0 12px;
-  min-height:var(--ui-control-height);
+  padding:8px 10px;
+  min-height:54px;
   color:inherit;
   background:transparent;
   border:0;
@@ -36,18 +40,17 @@
   background:#6ee6bd;
   animation:speed-beacon 2.2s ease-out infinite;
 }
-.speed-monitor-title{white-space:nowrap}
+.speed-monitor-title{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .speed-monitor-mini{
-  display:flex;
-  align-items:center;
-  justify-content:flex-end;
-  gap:8px;
+  display:grid;
+  justify-items:end;
+  gap:3px;
   margin-left:auto;
   white-space:nowrap;
   font-variant-numeric:tabular-nums;
   font-size:11px;
 }
-.speed-monitor[data-expanded="true"] .speed-monitor-mini{visibility:hidden}
+.speed-monitor[data-expanded="true"] .speed-monitor-mini{display:none}
 .speed-monitor-chevron{
   margin-left:auto;
   line-height:1;
@@ -85,12 +88,14 @@
 .speed-lane-label > span{margin-right:4px}
 .speed-lane strong{
   color:#f3f5fc;
-  font-size:19px;
+  font-size:clamp(13px,1.15vw,17px);
   line-height:1.25;
+  overflow:hidden;
+  text-overflow:ellipsis;
   font-variant-numeric:tabular-nums;
   white-space:nowrap;
 }
-.speed-lane svg{display:block;width:100%;height:39px}
+.speed-lane svg{display:block;width:100%;height:52px}
 .speed-monitor[data-live="false"] .speed-lane svg{opacity:.45}
 .speed-lane-grid{fill:none;stroke:#c0d6f124;stroke-width:1;stroke-dasharray:2 3}
 .speed-lane-line{fill:none;stroke:currentColor;stroke-width:1.8;vector-effect:non-scaling-stroke}
@@ -104,14 +109,29 @@
   color:#bbc6df;
 }
 .speed-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.app-shell:has([aria-modal="true"]) .speed-monitor{display:none}
-.app-shell:has(.speed-monitor) .workspace-canvas{padding-bottom:max(86px,env(safe-area-inset-bottom))!important}
-.app-shell:has(.speed-monitor[data-expanded="true"]) .workspace-canvas{padding-bottom:calc(220px + env(safe-area-inset-bottom))!important}
-.bottom-right-stack:has(.speed-monitor){bottom:max(14px,env(safe-area-inset-bottom))}
-
-@media (max-width:860px){
-  .speed-monitor:not([data-expanded="true"]){width:fit-content;max-width:100%}
-  .speed-monitor:not([data-expanded="true"]) .speed-monitor-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.app-shell:has([aria-modal="true"]:not(.sidebar)) .speed-monitor{visibility:hidden}
+.sidebar .speed-monitor{container:speed-monitor / inline-size}
+.sidebar .speed-monitor-drawer{max-height: min(230px,35dvh);overflow:auto}
+.sidebar .speed-monitor-toggle{box-sizing:border-box}
+@container speed-monitor (max-width: 160px){
+  .speed-monitor-toggle{display:grid;justify-items:center;gap:4px;padding:6px 2px;min-height:66px}
+  .speed-monitor-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .speed-monitor-mini{justify-items:center;margin:0;font-size:9px;gap:3px}
+  .speed-monitor-chevron{margin:0;font-size:14px}
+  .speed-monitor-lanes{grid-template-columns:minmax(0,1fr);padding:0 3px;gap:4px}
+  .speed-lane{padding:4px 2px;gap:2px;text-align:center}
+  .speed-lane strong{font-size:10px}
+  .speed-lane svg{height:28px}
+  .speed-monitor footer{display:none}
+}
+@media (min-width:861px) and (max-width:1180px){
+  html[data-product-target="qnap"] .sidebar-bottom-controls{grid-template-columns:1fr!important;justify-items:center;gap:5px;padding:8px 0}
+}
+@media (min-width:861px){
+  html[data-product-target="qnap"] .sidebar-compact .sidebar-bottom-controls{grid-template-columns:1fr!important;justify-items:center;gap:5px;padding:8px 0}
+}
+@media (max-height:560px){
+  .sidebar .speed-monitor-drawer{max-height:22dvh}
 }
 @media (prefers-reduced-motion:reduce){
   .speed-monitor,.speed-monitor *, .speed-monitor *::before,.speed-monitor *::after{animation:none!important;transition:none!important}
