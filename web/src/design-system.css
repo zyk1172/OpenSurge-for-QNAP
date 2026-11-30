@@ -1960,8 +1960,11 @@ html[data-product-target="qnap"] .workspace-canvas :is(.section-title,.ui-sectio
   min-width:0;
   margin-block:var(--ui-grid-gap);
 }
-/* A stable stacking context keeps page-level card grids painted in WebKit. */
-html[data-product-target="qnap"] .workspace-canvas > .ui-card-grid-frame{isolation:isolate}
+/* Keep animated page panels and nested container-query grids painted in WebKit.
+   Limit isolation to card grids and the page panels containing them; do not
+   introduce new stacking contexts around unrelated dialogs or inspectors. */
+html[data-product-target="qnap"] .workspace-canvas .ui-card-grid-frame,
+html[data-product-target="qnap"] .workspace-canvas > .section:has(.ui-card-grid-frame){isolation:isolate}
 .ui-card-grid{
   display:grid;
   grid-template-columns:minmax(0,1fr);
