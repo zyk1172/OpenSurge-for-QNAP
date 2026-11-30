@@ -1964,7 +1964,8 @@ html[data-product-target="qnap"] .workspace-canvas :is(.section-title,.ui-sectio
    Limit isolation to card grids and the page panels containing them; do not
    introduce new stacking contexts around unrelated dialogs or inspectors. */
 html[data-product-target="qnap"] .workspace-canvas .ui-card-grid-frame,
-html[data-product-target="qnap"] .workspace-canvas > .section:has(.ui-card-grid-frame){isolation:isolate}
+html[data-product-target="qnap"] .workspace-canvas > .section:has(.ui-card-grid-frame),
+html[data-product-target="qnap"] .workspace-canvas > .source-library{isolation:isolate}
 .ui-card-grid{
   display:grid;
   grid-template-columns:minmax(0,1fr);
