@@ -183,7 +183,8 @@ test('live speeds update off the overview and switch between charts and compact 
   await page.setViewportSize({ width: 390, height: 844 })
   await stubNAS(page)
   await page.goto('/network')
-  const monitor = page.getByRole('region', { name: '网关实时网速' })
+  await page.getByRole('button', { name: '打开导航' }).click()
+  const monitor = page.locator('#main-navigation').getByRole('region', { name: '网关实时网速' })
   const toggle = monitor.getByRole('button')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
@@ -194,6 +195,7 @@ test('live speeds update off the overview and switch between charts and compact 
   await expect(monitor.locator('.speed-lane-halo').first()).toHaveCSS('animation-name', 'none')
   await toggle.press('Escape')
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.bottom-right-stack .speed-monitor')).toHaveCount(0)
   await expectNoPageOverflow(page)
 })
 
@@ -233,4 +235,56 @@ test('overview metrics stay visible after their entrance animation and repeated 
       await page.getByRole('button', { name: '总览', exact: true }).click()
     }
   }
+})
+
+
+test('NAS source, diagnostics and traffic panels retain stable paint contexts after navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await stubNAS(page)
+  await page.goto('/sources')
+  const panel = page.locator('.source-import-panel')
+  const grid = panel.locator('.ui-card-grid-frame')
+  await expect(panel).toHaveCSS('isolation', 'isolate')
+  await expect(grid).toHaveCSS('isolation', 'isolate')
+  await expect(panel).toHaveCSS('opacity', '1')
+  await expect(panel.locator('.ui-import-card')).toHaveCount(2)
+  for (const [nav, region] of [['诊断', '诊断概览'], ['流量分析', '流量分析概览']]) {
+    await page.getByRole('button', { name: nav, exact: true }).click()
+    const frame = page.getByRole('region', { name: region })
+    await expect(frame).toHaveCSS('isolation', 'isolate')
+    await expect(frame).toHaveCSS('opacity', '1')
+    await expect(frame.locator('article')).toHaveCount(4)
+    await expect.poll(() => frame.locator('article').evaluateAll(cards => cards.every(card => {
+      const { x, y, width, height } = card.getBoundingClientRect()
+      return card.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    }))).toBe(true)
+  }
+  await page.getByRole('button', { name: '代理与规则源', exact: true }).click()
+  await expect(panel).toHaveCSS('opacity', '1')
+  await expect(grid).toHaveCSS('isolation', 'isolate')
+})
+
+test('speed monitor lives above sidebar controls without covering the workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await stubNAS(page)
+  await page.goto('/dashboard')
+  const monitor = page.locator('#main-navigation .speed-monitor')
+  const controls = page.locator('#main-navigation .sidebar-bottom-controls')
+  await expect(monitor).toBeVisible()
+  await expect(controls).toBeVisible()
+  await expect(page.locator('.speed-monitor')).toHaveCount(1)
+  const assertPosition = async () => {
+    await expect.poll(async () => {
+      const m = await monitor.boundingBox()
+      const c = await controls.boundingBox()
+      const sidebar = await page.locator('#main-navigation').boundingBox()
+      return Boolean(m && c && sidebar && m.y + m.height <= c.y + 1 && m.x >= sidebar.x && m.x + m.width <= sidebar.x + sidebar.width + 1)
+    }).toBe(true)
+  }
+  await assertPosition()
+  await page.getByRole('button', { name: 'Toggle compact navigation' }).click()
+  await expect(monitor.getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+  await assertPosition()
+  await expectNoPageOverflow(page)
 })
