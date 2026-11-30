@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -460,6 +461,13 @@ func (s *Server) Serve(ctx context.Context) error {
 	data, _ := json.MarshalIndent(descriptor, "", "  ")
 	if err := writeAtomic(filepath.Join(s.store.Dir(), "control-endpoint.json"), append(data, '\n'), 0o600); err != nil {
 		return err
+	}
+	// The NAS runner executes operations in this process. Any running records
+	// still on disk before the new server accepts requests have lost their owner.
+	if containerRecoveryRunner(s.runner) {
+		if err := s.store.interruptRunningOperations(); err != nil {
+			log.Printf("reconcile NAS operation history: %v", err)
+		}
 	}
 	defer s.sleepPrevention.Close()
 	defer s.policyWorkspaceLease.Close()

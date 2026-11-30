@@ -210,3 +210,27 @@ test('NAS controls provide visible motion on hover and activation', async ({ pag
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   expect(await toggle.evaluate(control => control.getAnimations().some(animation => animation.effect?.getTiming().duration === 360))).toBe(true)
 })
+
+test('overview metrics stay visible after their entrance animation and repeated navigation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await stubNAS(page)
+  await page.goto('/dashboard')
+  const frame = page.getByRole('region', { name: '网关运行概览' })
+  for (let visit = 0; visit < 3; visit++) {
+    await expect(frame).toHaveCSS('isolation', 'isolate')
+    await expect(frame).toHaveCSS('animation-name', 'nas-page-reveal')
+    await expect(frame).toHaveCSS('opacity', '1')
+    const cards = frame.locator('article')
+    await expect(cards).toHaveCount(4)
+    await expect.poll(() => cards.evaluateAll(elements => elements.every(card => {
+      const { x, y, width, height } = card.getBoundingClientRect()
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+      return card.contains(hit)
+    }))).toBe(true)
+    if (visit < 2) {
+      await page.getByRole('button', { name: '网络设置', exact: true }).click()
+      await expect(page).toHaveURL(/\/network$/)
+      await page.getByRole('button', { name: '总览', exact: true }).click()
+    }
+  }
+})

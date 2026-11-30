@@ -51,6 +51,47 @@ func TestOperationProgressPersistsPhaseAndNoticesUntilCompletion(t *testing.T) {
 	}
 }
 
+func TestInterruptRunningOperationsPreservesHistory(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	if err := store.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().UTC().Add(-4 * 24 * time.Hour)
+	pending := newOperation("old-hosts-sync", "sync-host-hosts")
+	pending.CreatedAt, pending.UpdatedAt, pending.PhaseStartedAt = old, old, old
+	pending.Phase = "validating_config"
+	completed := newOperation("finished-reload", "reload")
+	completed.State = "succeeded"
+	for _, operation := range []Operation{pending, completed} {
+		if err := store.CreateOperation(operation); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	store = NewStore(dir)
+	if err := store.interruptRunningOperations(); err != nil {
+		t.Fatal(err)
+	}
+	interrupted, err := store.Operation(pending.ID)
+	if err != nil || interrupted.State != "failed" || !strings.Contains(interrupted.Error, "outcome could be confirmed") ||
+		interrupted.Kind != pending.Kind || interrupted.Phase != pending.Phase || !interrupted.CreatedAt.Equal(old) ||
+		!interrupted.PhaseStartedAt.Equal(old) || !interrupted.UpdatedAt.After(old) {
+		t.Fatalf("interrupted operation = %+v, %v", interrupted, err)
+	}
+	unchanged, err := store.Operation(completed.ID)
+	if err != nil || unchanged.State != "succeeded" || unchanged.Error != "" || !unchanged.UpdatedAt.Equal(completed.UpdatedAt) {
+		t.Fatalf("completed operation = %+v, %v", unchanged, err)
+	}
+	if err := store.interruptRunningOperations(); err != nil {
+		t.Fatal(err)
+	}
+	repeated, err := store.Operation(pending.ID)
+	if err != nil || !repeated.UpdatedAt.Equal(interrupted.UpdatedAt) {
+		t.Fatalf("reconciled operation changed on retry: %+v, %v", repeated, err)
+	}
+}
+
 func TestFirstGatewayStartExposesProgressBeforeCompleting(t *testing.T) {
 	server := newTestServer(t)
 	if err := server.store.SaveRecovery(RecoveryState{Stage: RecoveryRouterDHCPDisabledConfirmed, Required: true}); err != nil {

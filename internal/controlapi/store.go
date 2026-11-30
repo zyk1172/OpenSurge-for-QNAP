@@ -283,6 +283,28 @@ func (s *Store) Operations(limit int) ([]Operation, error) {
 	return operations, nil
 }
 
+func (s *Store) interruptRunningOperations() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	operations, err := s.Operations(0)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, op := range operations {
+		if op.State != "running" {
+			continue
+		}
+		op.State = "failed"
+		op.Error = "NAS control service restarted before the operation outcome could be confirmed"
+		op.UpdatedAt = now
+		if writeErr := s.saveOperationLocked(op); writeErr != nil {
+			err = errors.Join(err, fmt.Errorf("mark operation %s interrupted: %w", op.ID, writeErr))
+		}
+	}
+	return err
+}
+
 func (s *Store) Sources() ([]Source, error) {
 	var sources []Source
 	err := readJSON(filepath.Join(s.dir, "sources.json"), &sources)
