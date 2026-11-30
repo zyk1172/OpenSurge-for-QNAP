@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import type { ControlConfig, DeviceTraffic, Overview } from '../src/types'
+import type { ControlConfig, DeviceTraffic, Diagnostics, Overview, ProfileOverlay, TrafficConnections } from '../src/types'
 
 const initialConfig: ControlConfig = {
   schema_version: 1,
@@ -81,7 +81,22 @@ async function stubNAS(page: Page, conflict = false) {
       '/api/v1/network/dns-runtime': { configured: true, listen: '192.168.50.241:53', gateway_upstream: '127.0.0.1#1053', resolver_upstreams: ['192.168.50.1'] },
       '/api/v1/qnap-host-routing': { supported: true, host_ipv4: '192.168.50.240', desired: false, enabled: false, dns_mode: 'auto', protect_tailscale: true },
       '/api/v1/sources': { revision: config.revision, sources: [] },
-      '/api/v1/profile-overlay': {},
+      '/api/v1/profile-overlay': {
+        schema_version: 1, revision: config.revision, yaml: '', desired: false, applied: false, validation: '',
+        document: {
+          schema_version: 1, enabled: false, rules: { prepend: [], append_before_match: [] },
+          proxies: { add: [], replace: [] }, proxy_providers: { add: {}, replace: {} },
+          proxy_groups: { add: [], replace: [], patch: [] }, rule_providers: { add: {}, replace: {} },
+          dns: { merge: {}, append: {} },
+        },
+      } satisfies ProfileOverlay,
+      '/api/v1/traffic-connections': { connections: [] } satisfies TrafficConnections,
+      '/api/v1/diagnostics': {
+        schema_version: 1, revision: config.revision, connections: { upload_total: 0, download_total: 0, connections: [] },
+        logs: {}, operations: [], recovery: overview.recovery,
+      } satisfies Diagnostics,
+      '/api/v1/policies': { groups: [] },
+      '/api/v1/proxy-health': { schema_version: 1, test_url: '', proxies: [] },
       '/api/v1/operations': { operations: [] },
     }
     return route.fulfill({ status: path in data ? 200 : 404, json: data[path] ?? {} })
