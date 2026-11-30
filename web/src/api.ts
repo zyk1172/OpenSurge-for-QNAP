@@ -103,6 +103,7 @@ export const api = {
   networkInterfaces: () => request<NetworkInterfacesResponse>('/api/v1/network/interfaces'),
   networkDefaults: (mode: NetworkDefaults['mode']) => request<NetworkDefaults>(`/api/v1/network/defaults?mode=${encodeURIComponent(mode)}`),
   saveConfig: (config: ControlConfig) => request<ControlConfig>('/api/v1/config', { method: 'PUT', headers: { 'If-Match': `"${config.revision}"` }, body: JSON.stringify(config) }),
+  applyRuntimeSettings: (config: ControlConfig) => trackedRequest<Operation>('apply-runtime-settings', '/api/v1/config/runtime/apply', { method: 'POST', headers: { 'If-Match': `"${config.revision}"` }, body: JSON.stringify(config) }, true),
   saveConfigFile: (content: string, revision: string) => request<ConfigFile>('/api/v1/config/file', { method: 'PUT', headers: { 'If-Match': `"${revision}"` }, body: JSON.stringify({ content }) }),
   gateway: (action: 'start' | 'stop' | 'reload' | 'restart-mihomo' | 'recover-gateway') => trackedRequest<Operation>(action, `/api/v1/gateway/${action}`, { method: 'POST' }, true),
   setSleepPrevention: (enabled: boolean) => request<SleepPreventionStatus>('/api/v1/sleep-prevention', { method: 'PUT', body: JSON.stringify({ enabled }) }),

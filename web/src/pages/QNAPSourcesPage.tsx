@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, request } from '../api'
-import { Empty, PageHeader, SectionTitle } from '../components/Common'
+import { CardGrid, Empty, FormField, PageHeader, SectionTitle } from '../components/Common'
 import type { OperationNotification } from '../components/OperationNotifications'
 import { ProfileOverlayPanel } from '../components/ProfileOverlayPanel'
 import type { Overview, ProfileOverlay, Source } from '../types'
@@ -10,10 +10,11 @@ type Action = 'import-url' | 'import-file' | 'refresh' | 'refresh-settings' | 'a
 
 type DeleteSourceResponse = { deleted: boolean; id: string; cleanup_warning?: string }
 
-export function QNAPSourcesPage({ overview, onChanged, onNotify }: {
+export function QNAPSourcesPage({ overview, onChanged, onNotify, onDirtyChange }: {
   overview: Overview | null
   onChanged: () => void | Promise<void>
   onNotify: (notification: OperationNotification) => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const [sources, setSources] = useState<Source[]>([])
   const [overlay, setOverlay] = useState<ProfileOverlay | null>(null)
@@ -27,7 +28,11 @@ export function QNAPSourcesPage({ overview, onChanged, onNotify }: {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [overlayDirty, setOverlayDirty] = useState(false)
+  const dirty = Boolean(name || url || overlayDirty)
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   const dragDepth = useRef(0)
+  const uploadInput = useRef<HTMLInputElement>(null)
   const running = overview?.status.gateway === 'running' || overview?.status.gateway === 'degraded'
   const busy = action !== null
 
@@ -64,6 +69,10 @@ export function QNAPSourcesPage({ overview, onChanged, onNotify }: {
     try {
       await operation()
       await refresh()
+      if (kind === 'import-url') {
+        setName('')
+        setURL('')
+      }
       setMessage(success)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -166,33 +175,19 @@ export function QNAPSourcesPage({ overview, onChanged, onNotify }: {
 
     <section className="section source-import-panel">
       <SectionTitle title="添加配置来源" subtitle="导入后先保存为草稿，应用前自动校验" />
-      <div className="source-import-grid">
-        <article className="source-import-card">
+      <CardGrid columns="pair">
+        <article className="ui-import-card">
           <div className="source-import-head"><span aria-hidden="true">↗</span><div><small>REMOTE PROFILE</small><h3>{t('HTTPS 订阅')}</h3></div></div>
-          <label><span>{t('来源名称')}</span><input value={name} onChange={event => setName(event.target.value)} placeholder={t('例如 Home')} /></label>
-          <label><span>{t('订阅地址')}</span><input value={url} onChange={event => setURL(event.target.value)} placeholder="https://…" /></label>
-          <button className="primary source-action-button" type="button" disabled={busy || !url} onClick={() => void run('import-url', '', () => api.importURL(name, url), t('订阅已保存为草稿。'))}>{action === 'import-url' ? t('正在导入…') : t('导入为草稿')}</button>
-          <div className="source-subscription-manager">
-            <div className="source-subscription-manager-head"><strong>{t('已保存订阅')}</strong><small>{t('更新整个远程 Mihomo 配置，而不是只刷新运行中的 Provider。')}</small></div>
-            {selectedSubscription ? <>
-              <label><span>{t('选择订阅')}</span><select aria-label={t('选择订阅')} value={selectedSubscription.id} disabled={busy} onChange={event => setSubscriptionID(event.target.value)}>{remoteSources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
-              <div className="source-subscription-refresh-grid">
-                <div className="source-subscription-setting">
-                  <span><strong>{t('定时更新')}</strong><small>{t('按周期获取最新配置快照')}</small></span>
-                  <button className={`overlay-switch ${selectedSubscription.auto_update ? 'on' : ''}`} type="button" role="switch" aria-label={t('定时更新')} aria-checked={Boolean(selectedSubscription.auto_update)} disabled={busy} onClick={() => void run('refresh-settings', selectedSubscription.id, () => api.saveSourceRefreshSettings(selectedSubscription.id, { auto_update: !selectedSubscription.auto_update, interval_minutes: selectedSubscription.update_interval_minutes || 1440 }), t('订阅定时更新设置已保存。'))}><i aria-hidden="true" /><span>{t(selectedSubscription.auto_update ? '已启用' : '已停用')}</span></button>
-                </div>
-                <label className="source-subscription-interval"><span>{t('更新间隔')}</span><select aria-label={t('订阅更新间隔')} value={selectedSubscription.update_interval_minutes || 1440} disabled={busy} onChange={event => void run('refresh-settings', selectedSubscription.id, () => api.saveSourceRefreshSettings(selectedSubscription.id, { interval_minutes: Number(event.target.value) }), t('订阅定时更新设置已保存。'))}><option value={60}>{t('1 小时')}</option><option value={360}>{t('6 小时')}</option><option value={720}>{t('12 小时')}</option><option value={1440}>{t('24 小时')}</option><option value={4320}>{t('3 天')}</option><option value={10080}>{t('7 天')}</option></select></label>
-                <button className="primary source-subscription-update" type="button" disabled={busy} onClick={() => void run('refresh', selectedSubscription.id, () => api.refreshSource(selectedSubscription.id), t('{{name}} 已更新为最新草稿。', { name: selectedSubscription.name }))}>{action === 'refresh' && activeSource === selectedSubscription.id ? t('正在更新…') : t('更新订阅')}</button>
-              </div>
-              <small className="source-subscription-note">{t('定时更新会下载并校验新的完整配置快照；为避免机场变更导致网关自动断网，新版本仍需确认“应用并重载”。')}</small>
-              {selectedSubscription.last_refresh_error && <small className="source-subscription-error">{t('上次更新失败：{{error}}', { error: selectedSubscription.last_refresh_error })}</small>}
-            </> : <small className="source-subscription-empty">{t('先导入一个 HTTPS 订阅后即可在这里更新和设置周期。')}</small>}
+          <div className="ui-import-fields">
+            <FormField label="来源名称"><input value={name} disabled={busy} onChange={event => setName(event.target.value)} placeholder={t('例如 Home')} /></FormField>
+            <FormField label="订阅地址"><input value={url} disabled={busy} onChange={event => setURL(event.target.value)} placeholder="https://…" /></FormField>
           </div>
+          <button className="ui-button ui-button--primary ui-import-action" type="button" disabled={busy || !url} onClick={() => void run('import-url', '', () => api.importURL(name, url), t('订阅已保存为草稿。'))}>{action === 'import-url' ? t('正在导入…') : t('导入为草稿')}</button>
         </article>
-        <article className="source-import-card local">
+        <article className="ui-import-card">
           <div className="source-import-head"><span aria-hidden="true">⇧</span><div><small>LOCAL PROFILE</small><h3>{t('本地 Mihomo YAML')}</h3></div></div>
-          <label
-            className={`dropzone source-dropzone ${dragging ? 'drag-active' : ''}`}
+          <div
+            className={`dropzone source-dropzone ui-upload-area ${dragging ? 'drag-active' : ''}`}
             onDragEnter={event => { event.preventDefault(); if (!busy) { dragDepth.current += 1; setDragging(true) } }}
             onDragOver={event => { event.preventDefault(); if (!busy) event.dataTransfer.dropEffect = 'copy' }}
             onDragLeave={event => { event.preventDefault(); dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false) }}
@@ -207,15 +202,33 @@ export function QNAPSourcesPage({ overview, onChanged, onNotify }: {
             <span className="dropzone-icon" aria-hidden="true">＋</span>
             <strong>{t(action === 'import-file' ? '正在导入…' : dragging ? '松开即可导入' : '选择或拖入 YAML')}</strong>
             <small>.yaml / .yml</small>
-            <input type="file" accept=".yaml,.yml,text/yaml" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) importFile(file); event.currentTarget.value = '' }} />
-          </label>
+            <input ref={uploadInput} type="file" hidden accept=".yaml,.yml,text/yaml" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) importFile(file); event.currentTarget.value = '' }} />
+          </div>
+          <button className="ui-button ui-button--primary ui-import-action" type="button" disabled={busy} onClick={() => uploadInput.current?.click()}>{t('选择 YAML 文件')}</button>
         </article>
-      </div>
+      </CardGrid>
     </section>
 
     <section className="section source-library">
       <SectionTitle title="已导入来源" subtitle="持久化版本与当前应用状态" />
-      {sources.length ? <div className="source-grid">{sources.map(source => {
+      <div className="source-subscription-manager">
+        <div className="source-subscription-manager-head"><strong>{t('已保存订阅')}</strong><small>{t('更新整个远程 Mihomo 配置，而不是只刷新运行中的 Provider。')}</small></div>
+        {selectedSubscription ? <>
+          <label><span>{t('选择订阅')}</span><select aria-label={t('选择订阅')} value={selectedSubscription.id} disabled={busy} onChange={event => setSubscriptionID(event.target.value)}>{remoteSources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
+          <div className="source-subscription-refresh-grid">
+            <div className="source-subscription-setting">
+              <span><strong>{t('定时更新')}</strong><small>{t('按周期获取最新配置快照')}</small></span>
+              <button className={`overlay-switch ${selectedSubscription.auto_update ? 'on' : ''}`} type="button" role="switch" aria-label={t('定时更新')} aria-checked={Boolean(selectedSubscription.auto_update)} disabled={busy} onClick={() => void run('refresh-settings', selectedSubscription.id, () => api.saveSourceRefreshSettings(selectedSubscription.id, { auto_update: !selectedSubscription.auto_update, interval_minutes: selectedSubscription.update_interval_minutes || 1440 }), t('订阅定时更新设置已保存。'))}><i aria-hidden="true" /><span>{t(selectedSubscription.auto_update ? '已启用' : '已停用')}</span></button>
+            </div>
+            <label className="source-subscription-interval"><span>{t('更新间隔')}</span><select aria-label={t('订阅更新间隔')} value={selectedSubscription.update_interval_minutes || 1440} disabled={busy} onChange={event => void run('refresh-settings', selectedSubscription.id, () => api.saveSourceRefreshSettings(selectedSubscription.id, { interval_minutes: Number(event.target.value) }), t('订阅定时更新设置已保存。'))}><option value={60}>{t('1 小时')}</option><option value={360}>{t('6 小时')}</option><option value={720}>{t('12 小时')}</option><option value={1440}>{t('24 小时')}</option><option value={4320}>{t('3 天')}</option><option value={10080}>{t('7 天')}</option></select></label>
+            <button className="primary source-subscription-update" type="button" disabled={busy} onClick={() => void run('refresh', selectedSubscription.id, () => api.refreshSource(selectedSubscription.id), t('{{name}} 已更新为最新草稿。', { name: selectedSubscription.name }))}>{action === 'refresh' && activeSource === selectedSubscription.id ? t('正在更新…') : t('更新订阅')}</button>
+          </div>
+          <small className="source-subscription-note">{t('定时更新会下载并校验新的完整配置快照；为避免机场变更导致网关自动断网，新版本仍需确认“应用并重载”。')}</small>
+          {selectedSubscription.last_refresh_error && <small className="source-subscription-error">{t('上次更新失败：{{error}}', { error: selectedSubscription.last_refresh_error })}</small>}
+        </> : <small className="source-subscription-empty">{t('先导入一个 HTTPS 订阅后即可在这里更新和设置周期。')}</small>}
+      </div>
+
+      {sources.length ? <CardGrid columns="pair">{sources.map(source => {
         const inventory = source.effective_inventory ?? source.inventory
         const valid = source.valid && source.overlay_compatible !== false
         const state = source.applied ? t('运行版本') : source.desired ? t('下次启动版本') : valid ? t('结构有效') : t('存在冲突')
@@ -244,10 +257,10 @@ export function QNAPSourcesPage({ overview, onChanged, onNotify }: {
             <button className="danger" type="button" disabled={busy || inUse} title={inUse ? t('当前运行或下次启动使用中的来源不能直接删除。') : t('删除配置来源')} onClick={() => void deleteSource(source)}>{deleting ? t('正在删除…') : t('删除配置')}</button>
           </div>
         </article>
-      })}</div> : <Empty text={t('尚未导入任何来源')} />}
+      })}</CardGrid> : <Empty text={t('尚未导入任何来源')} />}
     </section>
 
-    <ProfileOverlayPanel overlay={overlay} sources={sources} onSaved={async saved => { setOverlay(saved); await refresh() }} />
+    <ProfileOverlayPanel onDirtyChange={setOverlayDirty} overlay={overlay} sources={sources} onSaved={async saved => { setOverlay(saved); await refresh() }} />
 
     {pending && <dialog className="reload-dialog" open aria-modal="true" aria-labelledby="qnap-source-apply-title">
       <h2 id="qnap-source-apply-title">{t(running ? '应用并重载网关？' : '设为下次启动版本？')}</h2>

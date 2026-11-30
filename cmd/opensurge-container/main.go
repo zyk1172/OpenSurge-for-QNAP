@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -179,6 +180,14 @@ func newControl(configPath, storeDir, controlAddr string) (*controlapi.Server, *
 }
 
 func newWeb(webAddr, controlAddr, token, authDir, allowedHosts string, webAuth, requireBootstrapToken, secureCookies, qnapOnly bool) (*webgateway.Server, error) {
+	allowOpenTokenAdmin := false
+	if value := strings.TrimSpace(os.Getenv("OPENSURGE_REMOTE_TOKEN_ADMIN")); value != "" {
+		var err error
+		allowOpenTokenAdmin, err = strconv.ParseBool(value)
+		if err != nil {
+			return nil, fmt.Errorf("OPENSURGE_REMOTE_TOKEN_ADMIN must be a boolean")
+		}
+	}
 	return webgateway.New(webgateway.Options{
 		Addr:                  webAddr,
 		Upstream:              "http://" + controlAddr,
@@ -186,6 +195,7 @@ func newWeb(webAddr, controlAddr, token, authDir, allowedHosts string, webAuth, 
 		AuthDir:               authDir,
 		AllowedHosts:          splitCSV(allowedHosts),
 		DisableAuthentication: !webAuth,
+		AllowOpenTokenAdmin:   allowOpenTokenAdmin,
 		RequireBootstrapToken: requireBootstrapToken,
 		SecureCookies:         secureCookies,
 		QNAPOnly:              qnapOnly,

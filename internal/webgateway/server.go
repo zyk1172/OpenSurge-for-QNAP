@@ -34,6 +34,7 @@ type Options struct {
 	AuthDir               string
 	AllowedHosts          []string
 	DisableAuthentication bool
+	AllowOpenTokenAdmin   bool
 	RequireBootstrapToken bool
 	SecureCookies         bool
 	QNAPOnly              bool
@@ -60,6 +61,7 @@ type Server struct {
 	client                *http.Client
 	allowedHosts          map[string]struct{}
 	disableAuthentication bool
+	allowOpenTokenAdmin   bool
 	requireBootstrapToken bool
 	secureCookies         bool
 	qnapOnly              bool
@@ -114,6 +116,7 @@ func New(options Options) (*Server, error) {
 		client:                &http.Client{Timeout: 3 * time.Second},
 		allowedHosts:          allowed,
 		disableAuthentication: options.DisableAuthentication,
+		allowOpenTokenAdmin:   options.AllowOpenTokenAdmin,
 		requireBootstrapToken: options.RequireBootstrapToken,
 		secureCookies:         options.SecureCookies,
 		qnapOnly:              options.QNAPOnly,

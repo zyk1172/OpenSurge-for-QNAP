@@ -291,14 +291,16 @@ describe('OpenSurge app shell', () => {
     await screen.findByRole('heading', { name: '全屋网关，一眼可见' })
 
     const shell = document.querySelector('.app-shell')
-    const menu = screen.getByRole('button', { name: 'Open navigation' })
+    const menu = screen.getByRole('button', { name: '打开导航' })
     await userEvent.click(menu)
 
     expect(shell?.classList.contains('mobile-nav-open')).toBe(true)
     expect(document.body.style.overflow).toBe('hidden')
     expect(document.documentElement.style.overflow).toBe('hidden')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close sidebar navigation' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '关闭导航' }))
+    await userEvent.keyboard('{Escape}')
+    expect(document.activeElement).toBe(menu)
 
     await waitFor(() => {
       expect(shell?.classList.contains('mobile-nav-open')).toBe(false)
@@ -822,7 +824,7 @@ describe('OpenSurge app shell', () => {
     render(<App />)
     await screen.findByRole('heading', { name: '全屋网关，一眼可见' })
     await userEvent.click(screen.getByRole('button', { name: '连通性' }))
-    expect(screen.getByRole('heading', { name: '分流与网络连通性' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: '分流与网络连通性' })).toBeTruthy()
     expect(window.location.pathname).toBe('/connectivity')
   })
 
@@ -1275,7 +1277,7 @@ describe('OpenSurge app shell', () => {
     render(<App />)
     await screen.findByRole('heading', { name: '全屋网关，一眼可见' })
     await userEvent.click(screen.getByRole('button', { name: '代理与规则源' }))
-    await userEvent.type(screen.getByLabelText('来源名称'), 'Home')
+    await userEvent.type(await screen.findByLabelText('来源名称'), 'Home')
     await userEvent.type(screen.getByLabelText('HTTPS 订阅 URL'), 'https://example.com/profile')
     await userEvent.click(screen.getByRole('button', { name: '导入为草稿' }))
     expect(api.importURL).toHaveBeenCalledWith('Home', 'https://example.com/profile')
@@ -1288,7 +1290,7 @@ describe('OpenSurge app shell', () => {
     await screen.findByRole('heading', { name: '全屋网关，一眼可见' })
     await userEvent.click(screen.getByRole('button', { name: '代理与规则源' }))
 
-    const input = screen.getByLabelText('本地 mihomo YAML')
+    const input = await screen.findByLabelText('本地 mihomo YAML')
     const dropzone = input.closest('label')
     if (!dropzone) throw new Error('missing local YAML dropzone')
     const sourceLibrary = document.querySelector('.source-library')

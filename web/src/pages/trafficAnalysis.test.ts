@@ -73,6 +73,12 @@ describe('traffic analysis helpers', () => {
     expect(classifyTrafficRoute(connection('lan', '', 'Match', '', ['DIRECT'], { destinationIP: '192.168.2.1' }))).toBe('lan')
   })
 
+  it('does not infer DIRECT or REJECT from a node name or rule payload', () => {
+    expect(classifyTrafficRoute(connection('a', 'reject.example', 'DomainSuffix', 'reject.example', ['HK-01', 'Proxy']))).toBe('proxy')
+    expect(classifyTrafficRoute(connection('b', 'example.test', 'Match', '', ['Node Direct HK', 'Proxy']))).toBe('proxy')
+    expect(classifyTrafficRoute(connection('c', 'example.test', 'Match', '', ['REJECT-DROP', 'Ads']))).toBe('reject')
+  })
+
   it('does not flag a target merely because normal DIRECT traffic matched different rules', () => {
     const first = connection('a', 'www.qq.com', 'GeoSite', 'cn', ['DIRECT'])
     const second = { ...connection('b', 'www.qq.com', 'GeoIP', 'CN', ['DIRECT']), last_seen: '2026-09-12T04:41:00.000Z' }

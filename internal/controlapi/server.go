@@ -80,6 +80,7 @@ type Server struct {
 	trafficSampler        *trafficRateSampler
 	trafficReports        *trafficReports
 	trafficSamples        trafficConnectionCache
+	stateEvents           stateEventCache
 	gatewayStatus         func(context.Context, config.Config) (gateway.Status, error)
 	doctor                *doctorController
 	mihomoRecovery        *mihomoRecoveryController
@@ -271,6 +272,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/overview", s.auth(http.HandlerFunc(s.handleOverview)))
 	mux.Handle("GET /api/v1/config", s.auth(http.HandlerFunc(s.handleControlConfig)))
 	mux.Handle("PUT /api/v1/config", s.auth(http.HandlerFunc(s.handleControlConfig)))
+	mux.Handle("POST /api/v1/config/runtime/apply", s.auth(http.HandlerFunc(s.handleApplyRuntimeSettings)))
 	mux.Handle("GET /api/v1/config/file", s.auth(http.HandlerFunc(s.handleConfigFile)))
 	mux.Handle("PUT /api/v1/config/file", s.auth(http.HandlerFunc(s.handleConfigFile)))
 	mux.Handle("GET /api/v1/menubar", s.auth(http.HandlerFunc(s.handleMenuBar)))
@@ -2162,6 +2164,8 @@ func (s *Server) handleProviderRefresh(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"schema_version": SchemaVersion, "provider": provider})
 }
 
+const stateEventInterval = 2 * time.Second
+
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -2170,13 +2174,13 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
-	stateTicker := time.NewTicker(2 * time.Second)
+	stateTicker := time.NewTicker(stateEventInterval)
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer stateTicker.Stop()
 	defer heartbeat.Stop()
 	last := ""
 	sendState := func() {
-		state, err := s.stateEvent(r.Context())
+		state, err := s.sharedStateEvent(r.Context())
 		if err != nil {
 			return
 		}
@@ -2204,12 +2208,38 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type stateEventCache struct {
+	mu    sync.Mutex
+	at    time.Time
+	event StateEvent
+	err   error
+}
+
+// A client still controls its own stream and heartbeat. All streams share the
+// expensive gateway status sample, including when the data volume is unhealthy.
+func (s *Server) sharedStateEvent(ctx context.Context) (StateEvent, error) {
+	cache := &s.stateEvents
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return StateEvent{}, err
+	}
+	if time.Since(cache.at) < stateEventInterval {
+		return cache.event, cache.err
+	}
+	event, err := s.stateEvent(ctx)
+	if ctx.Err() == nil {
+		cache.at, cache.event, cache.err = time.Now(), event, err
+	}
+	return event, err
+}
+
 func (s *Server) stateEvent(ctx context.Context) (StateEvent, error) {
 	cfg, err := config.LoadRuntime(s.configPath)
 	if err != nil {
 		return StateEvent{}, err
 	}
-	status, _ := gateway.New(cfg).Status(ctx)
+	status, _ := s.gatewayStatus(ctx, cfg)
 	paths := runtime.NewPaths(cfg)
 	desired := ""
 	if cfg.DevicePolicy.File != "" {

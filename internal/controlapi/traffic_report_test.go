@@ -215,3 +215,21 @@ proxies: [{name: excluded}]`)
 		t.Fatalf("DNS preview = %s, warnings = %v, error = %v", content, warnings, err)
 	}
 }
+
+func TestTimedTrafficReportDistinguishesCoverage(t *testing.T) {
+	for _, test := range []struct {
+		status trafficReportStatus
+		want   string
+	}{
+		{trafficReportStatus{State: "complete", MissedSamples: 15}, "no_data"},
+		{trafficReportStatus{State: "complete", Samples: 10, MissedSamples: 1}, "partial"},
+		{trafficReportStatus{State: "complete", Samples: 10, Truncated: true}, "partial"},
+		{trafficReportStatus{State: "complete", Samples: 10}, "complete"},
+		{trafficReportStatus{State: "interrupted", Samples: 10}, "interrupted"},
+	} {
+		collector := trafficReportCollector{status: test.status}
+		if got := collector.report().State; got != test.want {
+			t.Errorf("capture state = %q, want %q", got, test.want)
+		}
+	}
+}

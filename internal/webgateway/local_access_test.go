@@ -30,7 +30,8 @@ func TestPasswordFreeWebAccess(t *testing.T) {
 			defer upstream.Close()
 			gateway, err := New(Options{
 				Upstream: upstream.URL, ControlToken: "internal-secret", AuthDir: dir,
-				DisableAuthentication: true, RequireBootstrapToken: true, QNAPOnly: true, NASPlatform: "synology",
+				DisableAuthentication: true,
+				AllowOpenTokenAdmin:   true, RequireBootstrapToken: true, QNAPOnly: true, NASPlatform: "synology",
 			})
 			if err != nil {
 				t.Fatal(err)

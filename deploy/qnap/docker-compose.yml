@@ -1,6 +1,6 @@
 services:
   opensurge:
-    image: ${OPENSURGE_IMAGE:-zykhs/opensurge-for-qnap:1.0.0}
+    image: ${OPENSURGE_IMAGE:-zykhs/opensurge-for-qnap:1.2.2}
     pull_policy: ${OPENSURGE_PULL_POLICY:-missing}
     container_name: opensurge
     restart: unless-stopped
@@ -33,6 +33,7 @@ services:
       OPENSURGE_ALLOWED_HOSTS: ${OPENSURGE_ALLOWED_HOSTS:-}
       # Local Web opens directly by default; login is an optional opt-in.
       OPENSURGE_WEB_AUTH: ${OPENSURGE_WEB_AUTH:-false}
+      OPENSURGE_REMOTE_TOKEN_ADMIN: ${OPENSURGE_REMOTE_TOKEN_ADMIN:-false}
       OPENSURGE_WEB_UID: ${OPENSURGE_WEB_UID:-1000}
       OPENSURGE_WEB_GID: ${OPENSURGE_WEB_GID:-100}
       # Set true only when clients reach OpenSurge through an HTTPS reverse

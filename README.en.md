@@ -62,31 +62,23 @@ The supported same-LAN QNET mode therefore **does not require nftables**. Both T
 
 An nftables/fwmark backend is retained for isolated downstream topologies that require NAT, with strict capability and ownership checks.
 
-## Test image
+## Stable image
 
-Rolling test release:
-
-<https://github.com/zyk1172/OpenSurge-for-QNAP/releases/tag/qnap-test-latest>
-
-QNAP TS-264C / x86_64 users should use:
+The default QNAP Compose uses the published image below.
 
 ```text
-OpenSurge-for-QNAP-test-amd64.tar.gz
+zykhs/opensurge-for-qnap:1.2.2
 ```
 
-Load it with:
+Choose the archive for your NAS architecture and verify it against the published `SHA256SUMS`. QNAP TS-264C / x86_64 users can load the amd64 archive as follows. [Stable release v1.2.2](https://github.com/zyk1172/OpenSurge-for-QNAP/releases/tag/v1.2.2)
 
 ```sh
-gzip -dc OpenSurge-for-QNAP-test-amd64.tar.gz | docker load
+docker load --input OpenSurge-for-QNAP-1.2.2-amd64.tar.gz
 ```
 
-The loaded tag is:
+To use the archive's local tag with Compose, set `OPENSURGE_IMAGE=opensurge-for-qnap:1.2.2` in `.env`. The rolling test image is available for validating development changes. [Rolling test release](https://github.com/zyk1172/OpenSurge-for-QNAP/releases/tag/qnap-test-latest)
 
-```text
-opensurge-for-qnap:test
-```
-
-The image is built by GitHub Actions. The NAS does not need Go, Node.js, pnpm, gcc, or project build dependencies and should not be used as the image build machine.
+GitHub Actions builds the image. The NAS only needs to run it.
 
 ## QNAP deployment
 

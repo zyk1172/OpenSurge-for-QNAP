@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { request } from '../api'
-import { ActionBar, Empty, FormField, PageHeader, Panel, SectionHeader, TableSurface } from '../components/Common'
+import { ActionBar, CardGrid, Empty, MetricCard, FormField, PageHeader, Panel, SectionHeader, TableSurface } from '../components/Common'
 import { localeIdentifier, t } from '../i18n'
 
 type Schedule = { mode: 'interval' | 'cron'; every_days?: number; at?: string; cron?: string }
@@ -113,7 +113,7 @@ const scanPresets: Record<ScanPresetMode, ScanSettings> = {
   },
 }
 
-export function CloudflareOptimizerPage() {
+export function CloudflareOptimizerPage({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const [data, setData] = useState<OptimizerResponse | null>(null)
   const [draft, setDraft] = useState<OptimizerConfig | null>(null)
   const [targetsText, setTargetsText] = useState('')
@@ -137,7 +137,8 @@ export function CloudflareOptimizerPage() {
   useEffect(() => { void load() }, [load])
 
   const simpleDraft = useMemo(() => draft ? simplifyTargets(draft) : null, [draft])
-  const dirty = useMemo(() => data && simpleDraft ? JSON.stringify(data.config) !== JSON.stringify(simpleDraft) : false, [data, simpleDraft])
+  const dirty = Boolean(data && draft && JSON.stringify(data.config) !== JSON.stringify(draft))
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   const scanMode = useMemo<ScanMode>(() => draft ? detectScanMode(draft.scan) : 'cfst', [draft])
   const scheduleChoice = useMemo<ScheduleChoice>(() => {
     if (!draft?.enabled) return 'off'
@@ -256,15 +257,14 @@ export function CloudflareOptimizerPage() {
     {error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button className="ui-button" type="button" onClick={() => void load()}>{t('重新加载')}</button></div>}
     {data.state.last_error && <div className="notice warn" role="status"><strong>{t('上次任务未完成')}</strong><p>{data.state.last_error}</p></div>}
 
-    <section className="ui-summary-grid" aria-label={t('当前结果')}>
-      <article className="ui-summary-main">
-        <span className="ui-status-orb"><strong>{data.state.results.length || '—'}</strong><small>{t('域名')}</small></span>
-        <div className="ui-summary-copy"><small>CONTINUOUS HEALTH</small><h2>{t(overallStatus)}</h2><p>{t(unhealthyCount ? '检测到质量下降，将触发重新优选。' : '当前 IP 通过物理出口健康检查；只有最佳 IP 变化时才重载 Mihomo。')}</p></div>
-      </article>
-      <article className="ui-stat"><small>{t('上次健康检查')}</small><strong>{formatTime(data.state.last_health_check_at)}</strong></article>
-      <article className="ui-stat"><small>{t('下次健康检查')}</small><strong>{formatTime(data.state.next_health_check_at)}</strong></article>
-      <article className="ui-stat"><small>{t('下次强制优选')}</small><strong>{formatTime(data.state.next_run_at)}</strong></article>
-    </section>
+    <Panel>
+      <SectionHeader title={t(overallStatus)} subtitle={t(unhealthyCount ? '检测到质量下降，将触发重新优选。' : '当前 IP 通过物理出口健康检查；只有最佳 IP 变化时才重载 Mihomo。')} />
+      <CardGrid label={t('当前结果')} columns="three">
+        <MetricCard label="上次健康检查" value={formatTime(data.state.last_health_check_at)} />
+        <MetricCard label="下次健康检查" value={formatTime(data.state.next_health_check_at)} />
+        <MetricCard label="下次强制优选" value={formatTime(data.state.next_run_at)} />
+      </CardGrid>
+    </Panel>
 
     <Panel>
       <SectionHeader

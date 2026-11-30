@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { recoveryLabel } from '../status'
 import '../i18n.layout-audit.en'
 import { t } from '../i18n'
@@ -9,6 +9,57 @@ export function RecoveryBanner({ recovery, onOpen }: { recovery: string; onOpen:
 
 export function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
   return <header className="page-header"><div><small>{t(eyebrow)}</small><h1>{t(title)}</h1><p>{t(description)}</p></div>{action}</header>
+}
+
+export function CardGrid({ label, children, columns = 'metrics' }: { label?: string; children: ReactNode; columns?: 'metrics' | 'three' | 'pair' | 'settings' }) {
+  return <section className="ui-card-grid-frame" aria-label={label}>
+    <div className={`ui-card-grid ui-card-grid--${columns}`}>{children}</div>
+  </section>
+}
+
+export function MetricCard({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: 'ok' | 'warn' }) {
+  return <article className="ui-metric-card" data-tone={tone}>
+    <span>{t(label)}</span><strong>{value}</strong><small>{note}</small>
+  </article>
+}
+
+export async function copyText(value: string) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return
+    } catch { /* Fall back for browsers that restrict clipboard access. */ }
+  }
+  const previous = document.activeElement
+  const field = document.createElement('textarea')
+  field.value = value
+  field.style.position = 'fixed'
+  field.style.opacity = '0'
+  document.body.appendChild(field)
+  try {
+    field.select()
+    if (!document.execCommand?.('copy')) throw new Error(t('浏览器无法自动复制，请选中文字后复制。'))
+  } finally {
+    field.remove()
+    if (previous instanceof HTMLElement) previous.focus()
+  }
+}
+
+export function CopyValue({ label, value }: { label: string; value: string }) {
+  const [message, setMessage] = useState('')
+  const copy = async () => {
+    try {
+      await copyText(value)
+      setMessage(t('已复制'))
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return <div className="ui-copy-row">
+    <div><small>{t(label)}</small><code dir="ltr">{value}</code></div>
+    <button className="ui-button" type="button" aria-label={t('复制 {{label}}', { label: t(label) })} onClick={() => void copy()}>{t('复制')}</button>
+    {message && <small role="status">{message}</small>}
+  </div>
 }
 
 export function Panel({ children, className = '', busy }: { children: ReactNode; className?: string; busy?: boolean }) {

@@ -2,7 +2,7 @@ import { isNASBuild } from '../product'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
 import { DiagnosticSignals } from '../components/DiagnosticSignals'
-import { PageHeader, SectionTitle, StatusDot } from '../components/Common'
+import { CardGrid, MetricCard, PageHeader, SectionTitle, StatusDot } from '../components/Common'
 import type { Diagnostics, DoctorRunStatus, Overview } from '../types'
 import { t } from '../i18n'
 
@@ -99,12 +99,12 @@ export function DiagnosticsPage({ overview }: { overview: Overview | null }) {
   return <>
     <PageHeader eyebrow={t('诊断')} title={t('诊断与运行状态')} description={t('环境检查、连接、代理集合与日志。')} />
 
-    {qnapBuild && <section className="diagnostic-summary-grid" aria-label={t('诊断概览')}>
-      <article className="diagnostic-summary-card"><small>{t('网关')}</small><strong>{statusLabel(overview?.status.gateway)}</strong><span>{statusLabel(overview?.status.runtime_state ?? 'loading')}</span></article>
-      <article className={`diagnostic-summary-card ${failedChecks ? 'warn' : doctorStatus?.healthy ? 'ok' : ''}`}><small>{t('环境检查')}</small><strong>{running ? t('后台检查中') : failedChecks ? t('{{count}} 项异常', { count: String(failedChecks) }) : doctorStatus?.healthy ? t('正常') : statusLabel(doctorStatus?.state)}</strong><span>{doctorSubtitle(doctorStatus)}</span></article>
-      <article className="diagnostic-summary-card"><small>{t('活动连接')}</small><strong>{connections.length}</strong><span>↑ {formatBytes(details?.connections.upload_total ?? 0)} · ↓ {formatBytes(details?.connections.download_total ?? 0)}</span></article>
-      <article className="diagnostic-summary-card"><small>{t('代理集合')}</small><strong>{providers.length}</strong><span>{t('{{count}} 个可用', { count: String(availableProviders) })}</span></article>
-    </section>}
+    {qnapBuild && <CardGrid label={t('诊断概览')}>
+      <MetricCard label="网关" value={statusLabel(overview?.status.gateway)} note={statusLabel(overview?.status.runtime_state ?? 'loading')} />
+      <MetricCard label="环境检查" tone={failedChecks ? 'warn' : doctorStatus?.healthy ? 'ok' : undefined} value={running ? t('后台检查中') : failedChecks ? t('{{count}} 项异常', { count: String(failedChecks) }) : doctorStatus?.healthy ? t('正常') : statusLabel(doctorStatus?.state)} note={doctorSubtitle(doctorStatus)} />
+      <MetricCard label="活动连接" value={connections.length} note={`↑ ${formatBytes(details?.connections.upload_total ?? 0)} · ↓ ${formatBytes(details?.connections.download_total ?? 0)}`} />
+      <MetricCard label="代理集合" value={providers.length} note={t('{{count}} 个可用', { count: String(availableProviders) })} />
+    </CardGrid>}
 
     {qnapBuild ? <>
       <section className="section diagnostic-doctor-section">{doctorPanel}</section>

@@ -154,9 +154,9 @@ jobs:
           grep -q 'data-product-target="qnap"' web/src/qnap-enhancements.css
           grep -q 'min-width: 0' web/src/qnap-enhancements.css
           grep -q "title={t('环境检查')}" web/src/pages/DiagnosticsPage.tsx
-          grep -q 'diagnostic-summary-grid' web/src/pages/DiagnosticsPage.tsx
+          grep -q "CardGrid label={t('诊断概览')}" web/src/pages/DiagnosticsPage.tsx
           grep -q 'diagnostic-doctor-section' web/src/pages/DiagnosticsPage.tsx
-          grep -q 'diagnostic-summary-card' web/src/ui-layout-system.css
+          grep -q 'ui-metric-card' web/src/design-system.css
           ! grep -Eq 'QNAP Environment Doctor|Proxy Providers|Live Connections|Recent logs|No active connections|No logs' web/src/pages/DiagnosticsPage.tsx
       - name: Guard localized LAN remote management UI
         run: |

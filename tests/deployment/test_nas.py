@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +12,18 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("OPENSURGE_")}
 
 
 class NASDeploymentTests(unittest.TestCase):
+    def test_qnap_stable_image_matches_example_and_documentation(self):
+        folder = ROOT / "deploy/qnap"
+        image = next(line.split("=", 1)[1] for line in (folder / ".env.example").read_text().splitlines()
+                     if line.startswith("OPENSURGE_IMAGE="))
+        version = image.rsplit(":", 1)[1]
+        self.assertIsNotNone(re.fullmatch(r"\d+\.\d+\.\d+", version))
+        self.assertIn("${OPENSURGE_IMAGE:-" + image + "}", (folder / "docker-compose.yml").read_text())
+        for readme in ["README.md", "README.en.md", "deploy/qnap/README.md", "deploy/qnap/README.zh-CN.md"]:
+            with self.subTest(readme=readme):
+                self.assertIn(image, (ROOT / readme).read_text())
+        self.assertIn("/releases/tag/v" + version, (ROOT / "README.md").read_text())
+
     def test_profile_network_and_privilege_boundaries(self):
         profiles = [("qnap", "qnap/.env.example", "qnet")]
         profiles += [(name, f"nas/.env{suffix}.example", "macvlan") for name, suffix in
