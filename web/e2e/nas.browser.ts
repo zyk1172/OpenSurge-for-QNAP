@@ -214,6 +214,53 @@ test('live speeds update off the overview and switch between charts and compact 
   await expectNoPageOverflow(page)
 })
 
+test('expanded speed charts fit below every desktop navigation item', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 760 })
+  await stubNAS(page)
+  await page.goto('/traffic')
+  await expect(page.getByRole('heading', { name: '连接与分流分析' })).toBeVisible()
+  const sidebar = page.locator('#main-navigation')
+  const monitor = sidebar.getByRole('region', { name: '网关实时网速' })
+  const toggle = monitor.getByRole('button')
+  const lastItem = sidebar.getByRole('button', { name: 'Cloudflare 优选', exact: true })
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(lastItem).toBeInViewport({ ratio: 1 })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(monitor.locator('.speed-lane svg').first()).toBeInViewport({ ratio: 1 })
+  expect((await monitor.boundingBox())!.height).toBeLessThanOrEqual(128)
+  await expect(lastItem).toBeInViewport({ ratio: 1 })
+  await lastItem.click({ trial: true })
+  await sidebar.getByRole('button', { name: '教程', exact: true }).click()
+  await expect(page).toHaveURL(/\/tutorial$/)
+})
+
+for (const [width, height] of [[1024, 480], [740, 390]]) {
+  test(`speed charts and navigation remain reachable at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await stubNAS(page)
+    await page.goto('/traffic')
+    if (width <= 860) await page.getByRole('button', { name: '打开导航' }).click()
+    const sidebar = page.locator('#main-navigation')
+    const monitor = sidebar.getByRole('region', { name: '网关实时网速' })
+    await monitor.getByRole('button').click()
+    await expect(monitor.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
+    const chart = monitor.locator('.speed-download svg')
+    await chart.scrollIntoViewIfNeeded()
+    await expect(chart).toBeInViewport({ ratio: 1 })
+    const github = sidebar.getByRole('link', { name: 'GitHub' })
+    await github.scrollIntoViewIfNeeded()
+    await expect(github).toBeInViewport({ ratio: 1 })
+    const lastItem = sidebar.getByRole('button', { name: 'Cloudflare 优选', exact: true })
+    await lastItem.scrollIntoViewIfNeeded()
+    await expect(lastItem).toBeInViewport({ ratio: 1 })
+    await lastItem.click({ trial: true })
+    await sidebar.getByRole('button', { name: '教程', exact: true }).click()
+    await expect(page).toHaveURL(/\/tutorial$/)
+  })
+}
+
 test('NAS controls provide visible motion on hover and activation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await stubNAS(page)
@@ -224,7 +271,7 @@ test('NAS controls provide visible motion on hover and activation', async ({ pag
   await toggle.hover()
   await expect(toggle).toHaveCSS('translate', '0px -2px')
   await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(await toggle.evaluate(control => control.getAnimations().some(animation => animation.effect?.getTiming().duration === 360))).toBe(true)
 })
 
