@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useAnimatedTrafficSeries } from '../hooks/useAnimatedTrafficSeries'
 import { t } from '../i18n'
 import { buildSmoothChart } from '../trafficChart'
@@ -6,14 +6,10 @@ import { formatRate } from '../trafficFormat'
 import { useSharedDeviceTraffic } from './DeviceTrafficProvider'
 import './SpeedMonitor.css'
 
-const compactViewport = '(max-width: 1180px)'
-
-export function SpeedMonitor({ gateway, sidebarCompact = false }: { gateway?: string; sidebarCompact?: boolean }) {
+export function SpeedMonitor({ gateway }: { gateway?: string }) {
   const { traffic, history, error } = useSharedDeviceTraffic()
-  const [compact, setCompact] = useState(() => window.matchMedia?.(compactViewport)?.matches ?? false)
-  const [override, setOverride] = useState<boolean>()
+  const [expanded, setExpanded] = useState(false)
   const panelID = useId()
-  const expanded = override ?? !(compact || sidebarCompact)
   const running = gateway === 'running' || gateway === 'degraded'
   const sample = running ? history.at(-1) : undefined
   const interrupted = Boolean(error || traffic?.connection_error)
@@ -24,22 +20,13 @@ export function SpeedMonitor({ gateway, sidebarCompact = false }: { gateway?: st
   const upload = live && sample ? formatRate(expanded ? latest?.upload ?? sample.upload : sample.upload) : '—'
   const download = live && sample ? formatRate(expanded ? latest?.download ?? sample.download : sample.download) : '—'
 
-  useEffect(() => {
-    const media = window.matchMedia?.(compactViewport)
-    const update = () => { setCompact(Boolean(media?.matches)); setOverride(undefined) }
-    media?.addEventListener?.('change', update)
-    return () => media?.removeEventListener?.('change', update)
-  }, [])
-
-  useEffect(() => { setOverride(undefined) }, [sidebarCompact])
-
   return <section className="speed-monitor" aria-label={t('网关实时网速')} data-expanded={expanded} data-live={live}>
     <button className="speed-monitor-toggle" type="button" aria-controls={panelID} aria-expanded={expanded}
-      onClick={() => setOverride(!expanded)}
+      onClick={() => setExpanded(current => !current)}
       onKeyDown={event => {
         if (event.key === 'Escape' && expanded) {
           event.stopPropagation()
-          setOverride(false)
+          setExpanded(false)
         }
       }}>
       <i aria-hidden="true" />

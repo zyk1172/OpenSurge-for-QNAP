@@ -3,7 +3,7 @@
   flex:0 0 auto;
   width:100%;
   min-width:0;
-  margin:8px 0 0;
+  margin:6px 0 0;
   isolation:isolate;
   box-sizing:border-box;
   color:var(--ui-text);
@@ -16,10 +16,11 @@
 .speed-monitor-toggle{
   display:flex;
   align-items:center;
-  gap:8px;
+  gap:6px;
   width:100%;
-  padding:8px 10px;
-  min-height:54px;
+  box-sizing:border-box;
+  padding:4px 8px;
+  min-height:40px;
   color:inherit;
   background:transparent;
   border:0;
@@ -44,11 +45,12 @@
 .speed-monitor-mini{
   display:grid;
   justify-items:end;
-  gap:3px;
+  gap:2px;
   margin-left:auto;
   white-space:nowrap;
   font-variant-numeric:tabular-nums;
   font-size:11px;
+  line-height:1.2;
 }
 .speed-monitor[data-expanded="true"] .speed-monitor-mini{display:none}
 .speed-monitor-chevron{
@@ -69,33 +71,33 @@
 .speed-monitor-lanes{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:8px;
-  padding:0 10px;
+  gap:6px;
+  padding:0 7px;
 }
 .speed-lane{
   display:grid;
   min-width:0;
   align-content:start;
-  gap:5px;
-  padding:9px 10px 5px;
+  gap:1px;
+  padding:4px 6px 3px;
   border:1px solid color-mix(in srgb,currentColor 22%,transparent);
   border-radius:var(--ui-radius-control);
   background:linear-gradient(155deg,color-mix(in srgb,currentColor 12%,transparent),#141925);
 }
 .speed-upload{color:#c1a6ff}
 .speed-download{color:#70e6f0}
-.speed-lane-label{font-size:11px;font-weight:600}
+.speed-lane-label{font-size:11px;font-weight:600;line-height:1.2}
 .speed-lane-label > span{margin-right:4px}
 .speed-lane strong{
   color:#f3f5fc;
-  font-size:clamp(13px,1.15vw,17px);
+  font-size:clamp(12px,1vw,14px);
   line-height:1.25;
   overflow:hidden;
   text-overflow:ellipsis;
   font-variant-numeric:tabular-nums;
   white-space:nowrap;
 }
-.speed-lane svg{display:block;width:100%;height:52px}
+.speed-lane svg{display:block;width:100%;height:24px}
 .speed-monitor[data-live="false"] .speed-lane svg{opacity:.45}
 .speed-lane-grid{fill:none;stroke:#c0d6f124;stroke-width:1;stroke-dasharray:2 3}
 .speed-lane-line{fill:none;stroke:currentColor;stroke-width:1.8;vector-effect:non-scaling-stroke}
@@ -104,24 +106,24 @@
 .speed-monitor footer{
   display:flex;
   justify-content:space-between;
-  padding:7px 11px 9px;
+  padding:2px 7px 4px;
   font-size:11px;
+  line-height:1.2;
   color:#bbc6df;
 }
 .speed-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .app-shell:has([aria-modal="true"]:not(.sidebar)) .speed-monitor{visibility:hidden}
 .sidebar .speed-monitor{container:speed-monitor / inline-size}
-.sidebar .speed-monitor-drawer{max-height: min(230px,35dvh);overflow:auto}
-.sidebar .speed-monitor-toggle{box-sizing:border-box}
 @container speed-monitor (max-width: 160px){
-  .speed-monitor-toggle{display:grid;justify-items:center;gap:4px;padding:6px 2px;min-height:66px}
+  .speed-monitor-toggle{display:grid;justify-items:center;gap:2px;padding:4px 2px;min-height:48px}
+  .speed-monitor[data-expanded="true"] .speed-monitor-toggle{min-height:32px}
   .speed-monitor-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .speed-monitor-mini{justify-items:center;margin:0;font-size:9px;gap:3px}
   .speed-monitor-chevron{margin:0;font-size:14px}
   .speed-monitor-lanes{grid-template-columns:minmax(0,1fr);padding:0 3px;gap:4px}
   .speed-lane{padding:4px 2px;gap:2px;text-align:center}
   .speed-lane strong{font-size:10px}
-  .speed-lane svg{height:28px}
+  .speed-lane svg{height:16px}
   .speed-monitor footer{display:none}
 }
 @media (min-width:861px) and (max-width:1180px){
@@ -131,7 +133,12 @@
   html[data-product-target="qnap"] .sidebar-compact .sidebar-bottom-controls{grid-template-columns:1fr!important;justify-items:center;gap:5px;padding:8px 0}
 }
 @media (max-height:560px){
-  .sidebar .speed-monitor-drawer{max-height:22dvh}
+  /* Give the navigation and monitor a single scroll area in short windows. */
+  html[data-product-target="qnap"] .sidebar:has(.speed-monitor){overflow:hidden auto!important;overscroll-behavior:contain}
+  html[data-product-target="qnap"] .sidebar:has(.speed-monitor) .sidebar-nav-scroll{flex:none!important;overflow:visible!important}
+}
+@media (max-width:860px){
+  .speed-monitor-toggle{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){
   .speed-monitor,.speed-monitor *, .speed-monitor *::before,.speed-monitor *::after{animation:none!important;transition:none!important}

@@ -429,7 +429,7 @@ export function App() {
           {observeNav.map(item => <button key={item.id} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} title={t(item.label)} onClick={() => go(item.id)}><span className="nav-icon"><ShellIcon name={item.id} /></span><span className="nav-label">{t(item.label)}</span></button>)}
         </nav>
       </div>
-      {qnapBuild && !authenticationRequired && <SpeedMonitor gateway={overview?.status.gateway} sidebarCompact={sidebarCompact} />}
+      {qnapBuild && !authenticationRequired && <SpeedMonitor gateway={overview?.status.gateway} />}
       {qnapBuild ? <div className="sidebar-bottom-controls" aria-label={t('快捷控制')}>
         <span className="sidebar-round-control" role="status" aria-label={gatewayStatus} title={gatewayStatus}><span className={`mp-status-light ${gatewayRunning ? 'ok' : ''}`} /></span>
         <LanguageSelector language={language} changing={languageChanging} onChange={next => void changeLanguage(next)} />
