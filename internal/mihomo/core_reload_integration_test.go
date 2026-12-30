@@ -25,8 +25,8 @@ func TestPinnedCorePreservesFakeIPAcrossReload(t *testing.T) {
 		binary = "mihomo"
 	}
 	version, err := exec.Command(binary, "-v").CombinedOutput()
-	if err != nil || !strings.Contains(string(version), "v1.19.34") {
-		t.Fatalf("requires pinned Mihomo v1.19.34: %v %s", err, version)
+	if err != nil || !strings.Contains(string(version), "v1.19.36") {
+		t.Fatalf("requires pinned Mihomo v1.19.36: %v %s", err, version)
 	}
 	tcp, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
