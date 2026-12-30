@@ -17,9 +17,9 @@ libraries retain their own upstream licenses.
 - Version: `1.19.34+opensurge-security`
 - Source: <https://github.com/MetaCubeX/mihomo/tree/0455d0d28c4526937380505153e65a843d8612e8>
 - Distributed form: rebuilt from the exact `v1.19.34` commit for Linux amd64/arm64
-  with Go 1.26.12 and updated `x/crypto`, `x/net` and `klauspost/compress`
-  plus Brotli and DHCP dependencies pinned in `scripts/build-nas-mihomo.sh`. This is not the upstream
-  prebuilt release binary. The macOS-only `opensurge-packet` patch is not applied.
+  with Go 1.26.12 and the security dependency pins in `scripts/build-nas-mihomo.sh`
+  including `x/crypto`, `x/net`, `klauspost/compress`, `gobwas/ws`, Brotli and DHCP.
+  The image uses the rebuilt binary. The macOS-only `opensurge-packet` patch is not applied.
 - Release notes: <https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34>
 
 The build verifies the source commit before compilation. The applicable GPL
