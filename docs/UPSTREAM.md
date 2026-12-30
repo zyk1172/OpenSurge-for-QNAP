@@ -63,7 +63,7 @@ Linux 路由、namespace ownership 和安全依赖重建方式。
 
 ### 2026-11：域名嗅探与内核调优
 
-域名嗅探配置及 HTTP/TLS 回归用例参考 [Mac 上游 faf656495e](https://github.com/YTwsy/OpenSurge-for-Mac/commit/faf656495e)。NAS 使用 Mihomo [v1.19.34](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34)，以固定源码和加固依赖重建。网络设置支持选择 MIPS 用户态 TUN 栈与 TCP 拥塞控制，默认使用 Mixed。
+域名嗅探配置及 HTTP/TLS 回归用例参考 [Mac 上游 faf656495e](https://github.com/YTwsy/OpenSurge-for-Mac/commit/faf656495e)。NAS 使用 Mihomo [v1.19.36](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36)，以固定源码和加固依赖重建。网络设置支持选择 MIPS 用户态 TUN 栈与 TCP 拥塞控制，默认使用 Mixed。
 
 ## 5. 当前已经实现的主要差异
 
