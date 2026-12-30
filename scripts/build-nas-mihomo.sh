@@ -21,6 +21,7 @@ esac
 go mod edit -go=1.26.12
 go get golang.org/x/crypto@v0.60.0 golang.org/x/net@v0.64.0 \
   github.com/klauspost/compress@v1.20.2 github.com/andybalholm/brotli@v1.2.7 \
+  github.com/gobwas/ws@v1.6.0 \
   github.com/insomniacslk/dhcp@v0.0.0-20260719225207-c76316d4aa82
 go mod tidy
 CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" \
