@@ -22,6 +22,8 @@ describe('interface language', () => {
   it('replaces Mac/PF copy only for the QNAP product target', () => {
     expect(copyForTarget('本机 Mac', 'qnap')).toBe('OpenSurge 网关')
     expect(copyForTarget('本机 Mac', 'mac')).toBe('本机 Mac')
+    expect(copyForTarget('这台 Mac 的出口方式', 'nas')).toBe('OpenSurge 网关本机出口方式')
+    expect(copyForTarget('这台 Mac 的出口方式', 'mac')).toBe('这台 Mac 的出口方式')
     expect(copyForTarget('OpenSurge 会先验证完整候选配置。验证通过后，DHCP/DNS、mihomo、PF 与 IPv4 forwarding 会短暂重启。', 'qnap')).toBe('OpenSurge 会先验证完整候选配置。验证通过后，DNS、mihomo 与 TUN 数据面会短暂重载。')
     expect(copyForTarget('Mac 本机运行路径', 'qnap')).toBe('OpenSurge 网关路径')
   })

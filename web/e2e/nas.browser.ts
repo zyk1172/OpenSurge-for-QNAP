@@ -30,6 +30,7 @@ const overview: Overview = {
 async function stubNAS(page: Page, conflict = false) {
   let config = initialConfig
   let operationID: string | null = null
+  let operationKind = 'apply-runtime-settings'
   const writes: string[] = []
   let sample = 0
   const requests: { revision: string | null; key: string | null }[] = []
@@ -62,14 +63,20 @@ async function stubNAS(page: Page, conflict = false) {
         }
         config = { ...request.postDataJSON(), revision: 'applied' }
         operationID = key
+        operationKind = 'apply-runtime-settings'
         return route.fulfill({ status: 202, json: { id: key, kind: 'apply-runtime-settings', state: 'running' } })
+      }
+      if (path === '/api/v1/gateway/stop' || path === '/api/v1/gateway/reload') {
+        operationID = await request.headerValue('Idempotency-Key')
+        operationKind = path.split('/').at(-1)!
+        return route.fulfill({ status: 202, json: { id: operationID, kind: operationKind, state: 'running' } })
       }
       return route.fulfill({ status: 405, json: {} })
     }
     if (path.startsWith('/api/v1/operations/')) {
       if (!operationID || path !== `/api/v1/operations/${operationID}`) return route.fulfill({ status: 404, json: {} })
       return route.fulfill({ json: {
-        id: operationID, kind: 'apply-runtime-settings', state: 'succeeded',
+        id: operationID, kind: operationKind, state: 'succeeded',
         config_revision: config.revision, gateway_restarted: true,
       } })
     }
@@ -162,6 +169,90 @@ test('mobile drawer contains keyboard focus and returns it on Escape', async ({ 
   await page.keyboard.press('Escape')
   await expect(drawer).toBeHidden()
   await expect(open).toBeFocused()
+})
+
+for (const [label, action, confirmLabel] of [
+  ['停止网关', 'stop', '确认停止'],
+  ['重启网关', 'reload', '确认重启'],
+]) {
+  test(`NAS ${action} only submits after confirmation`, async ({ page }) => {
+    const { writes } = await stubNAS(page)
+    await page.goto('/dashboard')
+    const trigger = page.getByRole('button', { name: label, exact: true })
+    const dialog = page.getByRole('dialog', { name: `${label}？` })
+    await trigger.click()
+    await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
+    expect(writes).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+    expect(writes).toEqual([])
+    await trigger.click()
+    await dialog.getByRole('button', { name: confirmLabel }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('complementary', { name: '当前操作进度' }).getByText('后台操作已完成')).toBeVisible()
+    await expect(trigger).toBeEnabled()
+    expect(writes).toEqual([`/api/v1/gateway/${action}`])
+  })
+}
+
+test('diagnostics keeps read failures separate from legitimate empty results', async ({ page }) => {
+  await stubNAS(page)
+  let fail = true
+  await page.route('**/api/v1/diagnostics', route => fail
+    ? route.fulfill({ status: 503, json: { error: { message: 'Fixture diagnostics unavailable' } } })
+    : route.fallback())
+  await page.goto('/diagnostics')
+  await expect(page.getByRole('alert').filter({ hasText: '诊断数据暂不可用' })).toContainText('Fixture diagnostics unavailable')
+  await expect(page.getByText('暂无日志', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('0 条活动连接', { exact: true })).toHaveCount(0)
+  fail = false
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByText('0 条活动连接', { exact: true })).toBeVisible()
+  await expect(page.getByText('暂无日志', { exact: true })).toBeVisible()
+  await expect(page.getByText('诊断数据暂不可用', { exact: true })).toHaveCount(0)
+})
+
+test('mobile traffic exposes every filter, recovers search results and keeps detail focus inside', async ({ page }) => {
+  await stubNAS(page)
+  await page.route('**/api/v1/traffic-connections', route => route.fulfill({ json: {
+    connections: [{
+      id: 'direct-connection', upload: 2048, download: 4096, rule: 'Match', chains: ['DIRECT'],
+      metadata: { host: 'query.example.net', sourceIP: '192.168.50.30', destinationPort: '443', network: 'tcp' },
+    }],
+  } satisfies TrafficConnections }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/traffic')
+  const filters = page.getByRole('group', { name: '连接筛选' })
+  const all = filters.getByRole('button', { name: /^全部/ })
+  const tabs = filters.locator('.traffic-v3-tabs')
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(all).toBeVisible()
+    expect(await tabs.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await tabs.evaluate(element => element.clientWidth))
+    await expectAlignedCards(page.getByRole('region', { name: '流量分析概览' }).locator('article'), 4, undefined, true)
+    await expectNoPageOverflow(page)
+  }
+
+  const search = filters.getByRole('textbox', { name: /搜索域名/ })
+  await search.fill('query.example')
+  await expect(page.getByText('“关注”中没有匹配的连接。')).toBeVisible()
+  await page.getByRole('button', { name: '查看全部连接' }).click()
+  await expect(all).toBeFocused()
+  await expect(search).toHaveValue('query.example')
+  const connection = page.getByRole('region', { name: '实时连接，最新在前' }).getByRole('button', { name: /query\.example\.net/ })
+  await connection.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '连接详情' })
+  const close = dialog.getByRole('button', { name: '关闭', exact: true }).first()
+  const last = dialog.getByRole('button', { name: '创建覆盖规则' })
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(last).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(connection).toBeFocused()
 })
 
 test('keeps a conflicting network draft without a gateway stop request', async ({ page }) => {
@@ -266,7 +357,7 @@ test('NAS controls provide visible motion on hover and activation', async ({ pag
   await stubNAS(page)
   await page.goto('/dashboard')
   const heading = page.getByRole('heading', { name: 'QNAP 网关总览' })
-  await expect(heading.locator('..').locator('..')).toHaveCSS('animation-name', 'nas-page-reveal')
+  await expect(heading.locator('..').locator('..')).toHaveCSS('animation-name', 'none')
   const toggle = page.getByRole('region', { name: '网关实时网速' }).getByRole('button')
   await toggle.hover()
   await expect(toggle).toHaveCSS('translate', '0px -2px')
@@ -275,17 +366,20 @@ test('NAS controls provide visible motion on hover and activation', async ({ pag
   expect(await toggle.evaluate(control => control.getAnimations().some(animation => animation.effect?.getTiming().duration === 360))).toBe(true)
 })
 
-test('overview metrics stay visible after their entrance animation and repeated navigation', async ({ page }) => {
+test('overview metrics and gateway status stay visible during repeated navigation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await stubNAS(page)
   await page.goto('/dashboard')
   const frame = page.getByRole('region', { name: '网关运行概览' })
   for (let visit = 0; visit < 3; visit++) {
     await expect(frame).toHaveCSS('isolation', 'isolate')
-    await expect(frame).toHaveCSS('animation-name', 'nas-page-reveal')
+    await expect(frame).toHaveCSS('animation-name', 'none')
     await expect(frame).toHaveCSS('opacity', '1')
     const cards = frame.locator('article')
     await expect(cards).toHaveCount(4)
+    const forwarding = page.getByLabel('核心服务状态').getByText('IPv4 转发').locator('../..')
+    await expect(forwarding.getByText('已启用')).toBeVisible()
+    await expect(forwarding.getByLabel('running', { exact: true })).toBeVisible()
     await expect.poll(() => cards.evaluateAll(elements => elements.every(card => {
       const { x, y, width, height } = card.getBoundingClientRect()
       const hit = document.elementFromPoint(x + width / 2, y + height / 2)

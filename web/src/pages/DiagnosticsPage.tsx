@@ -11,14 +11,20 @@ const qnapBuild = isNASBuild
 
 export function DiagnosticsPage({ overview }: { overview: Overview | null }) {
   const [details, setDetails] = useState<Diagnostics | null>(null)
+  const [detailsError, setDetailsError] = useState<string | null>(null)
+  const [detailsAttempt, setDetailsAttempt] = useState(0)
   const [doctorStatus, setDoctorStatus] = useState<DoctorRunStatus | null>(null)
   const [doctorError, setDoctorError] = useState('')
 
   useEffect(() => {
     let active = true
-    void api.diagnostics().then(value => { if (active) setDetails(value) }).catch(() => { if (active) setDetails(null) })
+    setDetails(null)
+    setDetailsError(null)
+    void api.diagnostics()
+      .then(value => { if (active) setDetails(value) })
+      .catch(cause => { if (active) setDetailsError(cause instanceof Error ? cause.message : String(cause)) })
     return () => { active = false }
-  }, [overview?.revision, overview?.status.gateway])
+  }, [overview?.revision, overview?.status.gateway, detailsAttempt])
 
   useEffect(() => {
     let active = true
@@ -72,7 +78,7 @@ export function DiagnosticsPage({ overview }: { overview: Overview | null }) {
   const connections = details?.connections.connections ?? []
   const providers = overview?.providers.proxy_providers ?? []
   const availableProviders = providers.filter(provider => provider.proxies.some(proxy => proxy.alive)).length
-  const recoveryState = details?.recovery.stage ?? overview?.recovery.stage ?? 'idle'
+  const connectionUnavailable = detailsError !== null || Boolean(details?.connection_error)
 
   const doctorPanel = <>
     <div className="diagnostic-doctor-head">
@@ -102,35 +108,45 @@ export function DiagnosticsPage({ overview }: { overview: Overview | null }) {
     {qnapBuild && <CardGrid label={t('诊断概览')}>
       <MetricCard label="网关" value={statusLabel(overview?.status.gateway)} note={statusLabel(overview?.status.runtime_state ?? 'loading')} />
       <MetricCard label="环境检查" tone={failedChecks ? 'warn' : doctorStatus?.healthy ? 'ok' : undefined} value={running ? t('后台检查中') : failedChecks ? t('{{count}} 项异常', { count: String(failedChecks) }) : doctorStatus?.healthy ? t('正常') : statusLabel(doctorStatus?.state)} note={doctorSubtitle(doctorStatus)} />
-      <MetricCard label="活动连接" value={connections.length} note={`↑ ${formatBytes(details?.connections.upload_total ?? 0)} · ↓ ${formatBytes(details?.connections.download_total ?? 0)}`} />
+      <MetricCard label="活动连接" value={connectionUnavailable ? t('不可用') : details ? connections.length : '—'}
+        note={connectionUnavailable ? t('读取失败') : details ? `↑ ${formatBytes(details.connections.upload_total)} · ↓ ${formatBytes(details.connections.download_total)}` : t('读取中')} />
       <MetricCard label="代理集合" value={providers.length} note={t('{{count}} 个可用', { count: String(availableProviders) })} />
     </CardGrid>}
+
+    {detailsError !== null ? <div className="notice warn">
+      <div role="alert"><strong>{t('诊断数据暂不可用')}</strong><p>{detailsError || t('读取失败')}</p></div>
+      <button className="ui-button" type="button" onClick={() => setDetailsAttempt(attempt => attempt + 1)}>{t('重试')}</button>
+    </div> : !details && <div className="notice" role="status">{t('正在读取诊断数据…')}</div>}
 
     {qnapBuild ? <>
       <section className="section diagnostic-doctor-section">{doctorPanel}</section>
       <section className="section diagnostic-provider-section">{providerPanel}</section>
     </> : <section className="split"><div>{doctorPanel}</div><div>{providerPanel}</div></section>}
 
-    <section className="section">
-      <SectionTitle title={t('活动连接')} subtitle={details?.connection_error || t('{{count}} 条活动连接', { count: String(connections.length) })} />
-      <div className="connection-summary-line"><span>↑ {formatBytes(details?.connections.upload_total ?? 0)}</span><span>↓ {formatBytes(details?.connections.download_total ?? 0)}</span></div>
-      {connections.length ? <div className="diagnostic-connection-list">{connections.slice(0, 12).map(connection => <div className="diagnostic-connection-row" key={connection.id}><strong>{connection.rule || 'MATCH'}</strong><span>{(connection.chains ?? []).join(' → ') || connection.id.slice(0, 8)}</span></div>)}</div> : <div className="empty">{t('暂无活动连接')}</div>}
-    </section>
+    {details && <>
+      <section className="section">
+        <SectionTitle title={t('活动连接')} subtitle={details.connection_error ? t('连接数据暂不可用') : t('{{count}} 条活动连接', { count: String(connections.length) })} />
+        {details.connection_error ? <div className="notice warn" role="alert">{details.connection_error}</div> : <>
+          <div className="connection-summary-line"><span>↑ {formatBytes(details.connections.upload_total)}</span><span>↓ {formatBytes(details.connections.download_total)}</span></div>
+          {connections.length ? <div className="diagnostic-connection-list">{connections.slice(0, 12).map(connection => <div className="diagnostic-connection-row" key={connection.id}><strong>{connection.rule || 'MATCH'}</strong><span>{(connection.chains ?? []).join(' → ') || connection.id.slice(0, 8)}</span></div>)}</div> : <div className="empty">{t('暂无活动连接')}</div>}
+        </>}
+      </section>
 
-    <DiagnosticSignals signals={details?.signals} />
+      <DiagnosticSignals signals={details.signals} />
 
-    <section className="section">
-      <SectionTitle title={t('近期日志')} subtitle={t('每个进程最多读取 256 KiB，展示末尾 80 行；日志已脱敏。')} />
-      <div className="diagnostic-log-list">
-        {Object.entries(details?.logs ?? {}).map(([name, lines]) => <details key={name} className="diagnostic-log-panel"><summary><strong>{name}</strong><span>{t('{{count}} 行', { count: String(lines.length) })}</span></summary>{details?.log_info?.[name]?.read_error && <p role="alert">{t('日志读取失败：{{error}}', { error: details.log_info[name].read_error ?? '' })}</p>}<pre>{lines.join('\n') || t('暂无日志输出')}</pre></details>)}
-        {!Object.keys(details?.logs ?? {}).length && <div className="empty">{t('暂无日志')}</div>}
-      </div>
-    </section>
+      <section className="section">
+        <SectionTitle title={t('近期日志')} subtitle={t('每个进程最多读取 256 KiB，展示末尾 80 行；日志已脱敏。')} />
+        <div className="diagnostic-log-list">
+          {Object.entries(details.logs ?? {}).map(([name, lines]) => <details key={name} className="diagnostic-log-panel"><summary><strong>{name}</strong><span>{t('{{count}} 行', { count: String(lines.length) })}</span></summary>{details.log_info?.[name]?.read_error && <p role="alert">{t('日志读取失败：{{error}}', { error: details.log_info[name].read_error ?? '' })}</p>}<pre>{lines.join('\n') || t('暂无日志输出')}</pre></details>)}
+          {!Object.keys(details.logs ?? {}).length && <div className="empty">{t('暂无日志')}</div>}
+        </div>
+      </section>
 
-    <section className="section">
-      <SectionTitle title={t('操作与恢复')} subtitle={t('恢复状态：{{state}}', { state: statusLabel(recoveryState) })} />
-      {recentOperations.length ? recentOperations.map(operation => <div className="row" key={operation.id}><StatusDot status={operation.state === 'failed' ? 'degraded' : operation.state === 'succeeded' ? 'running' : 'stopped'} /><div className="grow"><strong>{operationKindLabel(operation.kind)} · {statusLabel(operation.state)}</strong><small>{operation.id} · {operation.updated_at}{operation.error ? ` · ${operation.error}` : ''}</small></div></div>) : <div className="empty">{t('暂无生命周期操作记录')}</div>}
-    </section>
+      <section className="section">
+        <SectionTitle title={t('操作与恢复')} subtitle={t('恢复状态：{{state}}', { state: statusLabel(details.recovery.stage) })} />
+        {recentOperations.length ? recentOperations.map(operation => <div className="row" key={operation.id}><StatusDot status={operation.state === 'failed' ? 'degraded' : operation.state === 'succeeded' ? 'running' : 'stopped'} /><div className="grow"><strong>{operationKindLabel(operation.kind)} · {statusLabel(operation.state)}</strong><small>{operation.id} · {operation.updated_at}{operation.error ? ` · ${operation.error}` : ''}</small></div></div>) : <div className="empty">{t('暂无生命周期操作记录')}</div>}
+      </section>
+    </>}
   </>
 }
 

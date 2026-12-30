@@ -27,7 +27,8 @@ export function GatewayHealthCard({ overview }: { overview: Overview | null }) {
       <ServiceState label={status?.tun_interface ? `TUN · ${status.tun_interface}` : 'TUN'} state={status?.tun} />
       {qnapBuild && <ServiceState label={t('规则与转发')} state={status?.routing} displayState={routingStatusLabel(status?.routing)} detail={status?.routing_error} />}
       {!qnapBuild && <ServiceState label="PF Anchor" state={status?.pf_anchor} />}
-      <ServiceState label={t('IPv4 转发')} state={status?.forwarding} />
+      <ServiceState label={t('IPv4 转发')} state={status?.forwarding ?? 'unknown'}
+        displayState={status?.forwarding === 'enabled' ? '已启用' : status?.forwarding === 'disabled' ? '已停用' : '未知'} />
     </div>
   </article>
 }
