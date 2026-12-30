@@ -11,8 +11,8 @@ export function PageHeader({ eyebrow, title, description, action }: { eyebrow: s
   return <header className="page-header"><div><small>{t(eyebrow)}</small><h1>{t(title)}</h1><p>{t(description)}</p></div>{action}</header>
 }
 
-export function CardGrid({ label, children, columns = 'metrics' }: { label?: string; children: ReactNode; columns?: 'metrics' | 'three' | 'pair' | 'settings' }) {
-  return <section className="ui-card-grid-frame" aria-label={label}>
+export function CardGrid({ label, children, columns = 'metrics', className = '' }: { label?: string; children: ReactNode; columns?: 'metrics' | 'three' | 'pair' | 'settings'; className?: string }) {
+  return <section className={`ui-card-grid-frame ${className}`.trim()} aria-label={label}>
     <div className={`ui-card-grid ui-card-grid--${columns}`}>{children}</div>
   </section>
 }
@@ -105,7 +105,7 @@ export function Mode({ title, description, badge, active, expanded, controls, di
 export function Empty({ text }: { text: string }) { return <div className="empty">{t(text)}</div> }
 
 export function StatusDot({ status }: { status: string }) {
-  const state = status.includes('running') || status === 'ready' || status === 'applied'
+  const state = status.includes('running') || status === 'ready' || status === 'applied' || status === 'enabled'
     ? 'running'
     : status.includes('degraded') || status === 'failed' || status === 'unknown' || status === 'missing'
       ? 'degraded'

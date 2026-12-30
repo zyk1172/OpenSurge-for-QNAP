@@ -403,7 +403,8 @@ html,body,button,input,select,textarea{
   color:#fff!important;
 }
 .ui-button--danger,
-.danger{
+.danger,
+.gateway-action-dialog .danger{
   border-color:color-mix(in srgb,var(--ui-danger) 48%,transparent)!important;
   background:color-mix(in srgb,var(--ui-danger) 18%,var(--ui-control-surface))!important;
   color:color-mix(in srgb,var(--ui-text) 72%,var(--ui-danger) 28%)!important;
@@ -651,6 +652,7 @@ dialog.reload-dialog{
   text-align:center!important;
   box-shadow:var(--ui-shadow-raised)!important;
 }
+dialog.gateway-action-dialog::backdrop{background:rgb(0 0 0 / .55)}
 dialog.reload-dialog>h2{
   margin:0 0 var(--ui-space-3)!important;
   color:var(--ui-text)!important;

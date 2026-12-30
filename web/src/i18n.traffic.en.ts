@@ -1,6 +1,10 @@
 import { registerEnglishMessages } from './i18n'
 
 export const trafficEnglishMessages: Record<string, string> = {
+  '正常直连已降噪': 'Normal direct traffic stays quiet',
+  '暂无分流问题': 'No routing issues',
+  '“{{filter}}”中没有匹配的连接。': 'No matching connections in “{{filter}}”.',
+  '查看全部连接': 'Search all connections',
   '连接与分流分析': 'Connections & Routing Analysis',
   '观察实时连接，解释“规则 → 策略组 → 实际出口”，并只把有明确证据的问题放进需要处理。正常 DIRECT、DNS 与局域网流量默认降噪。': 'Observe live connections, explain Rule → Policy Group → Actual Egress, and surface only issues supported by concrete evidence. Normal DIRECT, DNS, and LAN traffic is quiet by default.',
   '代理连接': 'Proxy connections',

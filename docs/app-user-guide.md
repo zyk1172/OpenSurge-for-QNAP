@@ -49,6 +49,8 @@ The Web UI rereads persisted state after the backend operation and reports succe
 
 Open **Network** or the dashboard and choose **Start Gateway**.
 
+On the dashboard, **Stop Gateway** and **Restart Gateway** show a confirmation before submitting the action.
+
 The current QNAP same-LAN mode uses TUN plus Linux policy routing. Some QNAP kernels do not provide `nf_tables`; this does not necessarily prevent transparent proxying. Supported same-LAN systems can route client traffic into TUN through ingress-interface policy routing.
 
 After startup, Gateway, mihomo, DNS/dnsmasq, TUN, and IPv4 forwarding should report healthy states.
@@ -106,6 +108,8 @@ A failed step should be reported explicitly rather than shown as a false success
 ## 8. Diagnostics
 
 The **Diagnostics** page exposes Doctor, providers, live connections, component logs, lifecycle operations, and recovery state.
+
+If diagnostics data is unavailable, select **Retry** to reload connections, logs, and operation history. On **Traffic Analysis**, select **Search all connections** when the current filter has no matches. This keeps the search text and includes every connection category. Use Esc to close the connection details.
 
 A normal page refresh does not run the full Doctor. Run it explicitly when needed.
 

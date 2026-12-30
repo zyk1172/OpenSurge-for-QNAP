@@ -34,6 +34,11 @@
   }
 }
 
+/* Keep the title, metrics and gateway status readable on the first frame. */
+html[data-product-target="qnap"] .workspace-canvas > :is(.page-header,.ui-card-grid-frame,.ui-monitor-stack,.traffic-v3-live-section){
+  animation:none;
+}
+
 @media (hover:hover) and (prefers-reduced-motion:no-preference){
   html[data-product-target="qnap"] .app-shell :is(button,summary,a.sidebar-round-control):not(:disabled):not([aria-disabled="true"]):hover{
     translate:0 -2px;

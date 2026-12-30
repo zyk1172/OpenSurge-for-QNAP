@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { api } from '../api'
 import { DiagnosticSignals } from '../components/DiagnosticSignals'
 import { CardGrid, MetricCard, PageHeader, SectionTitle } from '../components/Common'
@@ -59,6 +59,8 @@ export function TrafficAnalysisPage() {
   const lastPersistedAt = useRef(0)
   const historyRef = useRef(history)
   const requestRunning = useRef(false)
+  const allFilterButton = useRef<HTMLButtonElement>(null)
+  const connectionList = useRef<HTMLDivElement>(null)
 
   const loadManagementState = async () => {
     const [nextOverlay, policyResponse, healthResponse] = await Promise.all([
@@ -178,10 +180,15 @@ export function TrafficAnalysisPage() {
     setMessage(t('本地观察记录已清空。'))
   }
 
-  const openIssue = (issue: TrafficIssue) => {
+  const openInspector = (record: TrafficRecord, opener: HTMLButtonElement) => {
+    opener.focus({ preventScroll: true })
+    setSelected(record)
+  }
+
+  const openIssue = (issue: TrafficIssue, opener: HTMLButtonElement) => {
     const record = liveConnections.find(item => issue.related_keys.includes(item.key))
       ?? history.find(item => issue.related_keys.includes(item.key))
-    if (record) setSelected(record)
+    if (record) openInspector(record, opener)
   }
 
   const saveOverride = async (rule: string) => {
@@ -263,15 +270,15 @@ export function TrafficAnalysisPage() {
     </div>
     {reportOpen ? <TrafficReportPanel /> : <>
 
-    {error && <div className="notice warn" role="alert"><strong>{t('流量分析暂不可用')}</strong><p>{error}</p></div>}
+    {error && !selected && <div className="notice warn" role="alert"><strong>{t('流量分析暂不可用')}</strong><p>{error}</p></div>}
     {message && <div className="ok-notice" role="status"><strong>{t('操作完成')}</strong><p>{message}</p></div>}
     {connectionError && <div className="notice warn"><strong>{t('连接数据暂不可用')}</strong><p>{connectionError}</p></div>}
 
-    <CardGrid label={t('流量分析概览')}>
+    <CardGrid label={t('流量分析概览')} className="traffic-v3-metrics">
       <MetricCard label={t('当前连接')} value={liveConnections.length} note={paused ? t('已暂停刷新') : t('约 1.2 秒刷新')} />
       <MetricCard label={t('代理连接')} value={proxyConnections} note={t('实际链进入代理出口')} />
-      <MetricCard label={t('直连连接')} value={directConnections} note={t('正常 DIRECT 不进入问题列表')} />
-      <MetricCard label={t('需要处理')} value={issues.length} note={issues.length ? t('仅显示有明确证据的问题') : t('当前未发现需要处理的分流问题')} tone={issues.length ? 'warn' : 'ok'} />
+      <MetricCard label={t('直连连接')} value={directConnections} note={t('正常直连已降噪')} />
+      <MetricCard label={t('需要处理')} value={issues.length} note={issues.length ? t('仅显示有明确证据的问题') : t('暂无分流问题')} tone={issues.length ? 'warn' : 'ok'} />
     </CardGrid>
 
     <section className="section traffic-v3-live-section">
@@ -280,10 +287,11 @@ export function TrafficAnalysisPage() {
         <span className="traffic-v3-live-state"><i className={paused ? 'paused' : ''} />{t(paused ? '已暂停' : '实时')}</span>
       </div>
 
-      <div className="traffic-v3-filterbar" role="toolbar" aria-label={t('连接筛选')}>
+      <div className="traffic-v3-filterbar" role="group" aria-label={t('连接筛选')}>
         <div className="traffic-v3-tabs">
           {(['focus', 'proxy', 'direct', 'reject', 'all'] as TrafficViewFilter[]).map(value => <button
             key={value}
+            ref={value === 'all' ? allFilterButton : undefined}
             type="button"
             className={filter === value ? 'active' : ''}
             aria-pressed={filter === value}
@@ -291,18 +299,18 @@ export function TrafficAnalysisPage() {
           >{t(filterLabel(value))}<span>{filterCounts[value]}</span></button>)}
         </div>
         <div className="traffic-v3-search-actions">
-          <input value={search} onChange={event => setSearch(event.target.value)} placeholder={t('搜索域名、IP、进程、规则或出口…')} />
+          <input aria-label={t('搜索域名、IP、进程、规则或出口…')} value={search} onChange={event => setSearch(event.target.value)} placeholder={t('搜索域名、IP、进程、规则或出口…')} />
           <button type="button" onClick={() => void refreshTraffic()} disabled={loading}>{t('刷新')}</button>
           <button type="button" onClick={clearHistory}>{t('清空历史')}</button>
         </div>
       </div>
 
-      <div className="traffic-v3-connection-list" tabIndex={0} role="region" aria-label={t('实时连接，最新在前')}>
+      <div ref={connectionList} className="traffic-v3-connection-list" tabIndex={0} role="region" aria-label={t('实时连接，最新在前')}>
         <div className="traffic-v3-connection-head"><span>{t('目标')}</span><span>{t('来源')}</span><span>{t('分流解释')}</span><span>{t('流量')}</span></div>
         {visibleConnections.map(connection => {
           const route = classifyTrafficRoute(connection)
           const hasIssue = issueKeys.has(connection.key)
-          return <button className={`traffic-v3-connection-row route-${route} ${hasIssue ? 'has-issue' : ''}`} type="button" key={connection.key} onClick={() => setSelected(connection)}>
+          return <button className={`traffic-v3-connection-row route-${route} ${hasIssue ? 'has-issue' : ''}`} type="button" key={connection.key} onClick={event => openInspector(connection, event.currentTarget)}>
             <span className="traffic-v3-target">
               <span className={`traffic-v3-route-badge route-${route}`}>{t(routeLabel(route))}</span>
               <strong title={targetLabel(connection)}>{targetLabel(connection)}</strong>
@@ -313,7 +321,15 @@ export function TrafficAnalysisPage() {
             <span className="traffic-v3-bytes">↓ {formatBytes(connection.download)}<small>↑ {formatBytes(connection.upload)}</small></span>
           </button>
         })}
-        {!visibleConnections.length && <div className="traffic-v3-empty">{loading ? t('正在读取当前连接…') : filter === 'focus' ? t('当前没有需要关注的活动连接；普通直连、DNS 与局域网流量已自动降噪。') : t('当前没有符合筛选条件的活动连接。')}</div>}
+        {!visibleConnections.length && <div className="traffic-v3-empty">
+          {loading ? t('正在读取当前连接…') : search.trim() && filter !== 'all' ? <>
+            <p>{t('“{{filter}}”中没有匹配的连接。', { filter: t(filterLabel(filter)) })}</p>
+            <button className="ui-button" type="button" onClick={() => {
+              setFilter('all')
+              allFilterButton.current?.focus()
+            }}>{t('查看全部连接')}</button>
+          </> : !search.trim() && filter === 'focus' ? t('当前没有需要关注的活动连接；普通直连、DNS 与局域网流量已自动降噪。') : t('当前没有符合筛选条件的活动连接。')}
+        </div>}
       </div>
     </section>
 
@@ -323,7 +339,7 @@ export function TrafficAnalysisPage() {
         {issues.map(issue => <article className={`traffic-v3-issue ${issue.severity}`} key={issue.id}>
           <div className="traffic-v3-issue-icon" aria-hidden="true">{issue.severity === 'error' ? '!' : '↕'}</div>
           <div className="traffic-v3-issue-copy"><small>{issue.source_ip || t('未知来源')} · {issue.target}</small><h3>{t(issue.title)}</h3><p>{t(issue.detail)}</p><div className="traffic-v3-evidence">{issue.evidence.map(item => <span key={item}>{item}</span>)}</div></div>
-          <button type="button" onClick={() => openIssue(issue)}>{t('查看证据')}</button>
+          <button type="button" onClick={event => openIssue(issue, event.currentTarget)}>{t('查看证据')}</button>
         </article>)}
       </div> : <div className="traffic-v3-clean-state"><span aria-hidden="true">✓</span><div><strong>{t('当前未发现需要处理的分流问题')}</strong><p>{t('正常 DIRECT、DNS、LAN、不同规则命中以及策略组正常换节点都不会被误报。')}</p></div></div>}
     </section>
@@ -342,9 +358,9 @@ export function TrafficAnalysisPage() {
       </div>
       <div className="traffic-v3-targets">
         <header><strong>{t('主要目标')}</strong><span>{t('按历史流量排序 · 仅用于观察')}</span></header>
-        {targets.slice(0, 8).map(target => <button type="button" key={target.key} onClick={() => {
+        {targets.slice(0, 8).map(target => <button type="button" key={target.key} onClick={event => {
           const record = history.find(item => targetLabel(item).toLowerCase() === target.key)
-          if (record) setSelected(record)
+          if (record) openInspector(record, event.currentTarget)
         }}><span><strong>{target.host}</strong><small>{target.rules.slice(0, 2).join(' · ') || 'MATCH'}</small></span><span className="traffic-v3-target-routes">{target.routes.map(route => <i className={`route-${route}`} key={route}>{t(routeLabel(route))}</i>)}</span><span><strong>{formatBytes(target.upload + target.download)}</strong><small>{target.connections} {t('连接')}</small></span></button>)}
         {!targets.length && <div className="traffic-v3-mini-empty">{t('保持页面打开一段时间后，这里会形成流量结构。')}</div>}
       </div>
@@ -378,6 +394,8 @@ export function TrafficAnalysisPage() {
       policyOptions={policyOptions}
       existingRules={overlayRules}
       busy={busy}
+      error={error}
+      fallbackFocus={connectionList}
       onClose={() => setSelected(null)}
       onSave={saveOverride}
     />}
@@ -407,6 +425,8 @@ function ConnectionInspector({
   policyOptions,
   existingRules,
   busy,
+  error,
+  fallbackFocus,
   onClose,
   onSave,
 }: {
@@ -416,6 +436,8 @@ function ConnectionInspector({
   policyOptions: string[]
   existingRules: string[]
   busy: boolean
+  error: string
+  fallbackFocus: RefObject<HTMLDivElement | null>
   onClose: () => void
   onSave: (rule: string) => Promise<void>
 }) {
@@ -426,6 +448,26 @@ function ConnectionInspector({
   const [mode, setMode] = useState<RuleMatchMode>(availableModes[0])
   const [policy, setPolicy] = useState(() => suggestedPolicy(connection, policyOptions))
   const [rule, setRule] = useState(() => buildOverrideRule(connection, availableModes[0], suggestedPolicy(connection, policyOptions)))
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const opener = document.activeElement
+    dialog.showModal()
+    closeButton.current?.focus({ preventScroll: true })
+    return () => {
+      dialog.close()
+      const returnTarget = opener instanceof HTMLElement && opener.isConnected ? opener : fallbackFocus.current
+      returnTarget?.focus({ preventScroll: true })
+    }
+  }, [fallbackFocus])
+
+  const dismiss = () => {
+    dialogRef.current?.close()
+    onClose()
+  }
 
   useEffect(() => {
     setRule(buildOverrideRule(connection, mode, policy))
@@ -434,9 +476,21 @@ function ConnectionInspector({
   const duplicate = existingRules.some(item => item.trim() === rule.trim())
   const route = explanation.route
 
-  return <div className="traffic-v3-inspector-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-    <aside className="traffic-v3-inspector" role="dialog" aria-modal="true" aria-label={t('连接详情')}>
-      <header className="traffic-v3-inspector-head"><div><span className={`traffic-v3-route-badge route-${route}`}>{t(routeLabel(route))}</span><h2>{explanation.target}</h2><p>{connection.destination_ip || '—'}{connection.destination_port ? `:${connection.destination_port}` : ''}</p></div><button type="button" onClick={onClose} aria-label={t('关闭')}>×</button></header>
+  return <dialog ref={dialogRef} className="traffic-v3-inspector-dialog" aria-label={t('连接详情')}
+    onClick={event => { if (event.target === event.currentTarget) dismiss() }}
+    onCancel={event => { event.preventDefault(); dismiss() }}
+    onKeyDown={event => {
+      if (event.key !== 'Tab') return
+      const controls = event.currentTarget.querySelectorAll<HTMLElement>('button:enabled, input:enabled, select:enabled')
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (event.shiftKey ? document.activeElement !== first : document.activeElement !== last) return
+      event.preventDefault()
+      const next = event.shiftKey ? last : first
+      next?.focus()
+    }}>
+    <div className="traffic-v3-inspector">
+      <header className="traffic-v3-inspector-head"><div><span className={`traffic-v3-route-badge route-${route}`}>{t(routeLabel(route))}</span><h2>{explanation.target}</h2><p>{connection.destination_ip || '—'}{connection.destination_port ? `:${connection.destination_port}` : ''}</p></div><button ref={closeButton} type="button" onClick={dismiss} aria-label={t('关闭')}>×</button></header>
 
       <div className={`traffic-v3-verdict ${relatedIssues.length ? 'needs-action' : 'normal'}`}>
         <span aria-hidden="true">{relatedIssues.length ? '!' : '✓'}</span>
@@ -454,10 +508,11 @@ function ConnectionInspector({
       </div>
 
       <div className="traffic-v3-inspector-actions">
-        <button type="button" onClick={onClose}>{t('关闭')}</button>
+        <button type="button" onClick={dismiss}>{t('关闭')}</button>
         <button className="primary" type="button" onClick={() => setEditing(value => !value)}>{t(editing ? '收起规则修正' : '创建覆盖规则')}</button>
       </div>
 
+      {error && <div className="notice warn" role="alert">{error}</div>}
       {editing && <div className="traffic-v3-rule-editor">
         <div className="traffic-v3-rule-editor-head"><strong>{t('高优先级规则修正')}</strong><p>{t('只有确认当前路径不符合预期时再添加。它写入 rules.prepend，不修改订阅原规则。')}</p></div>
         <div className="traffic-v3-rule-form">
@@ -468,8 +523,8 @@ function ConnectionInspector({
         {duplicate && <div className="notice warn"><strong>{t('规则已存在')}</strong><p>{t('保存会把相同规则移动到高优先级列表最前面，不会重复创建。')}</p></div>}
         <div className="traffic-v3-rule-save"><button className="primary" type="button" disabled={busy || !validOverrideRule(rule)} onClick={() => void onSave(rule)}>{busy ? t('正在保存并应用…') : t('保存并应用覆盖规则')}</button></div>
       </div>}
-    </aside>
-  </div>
+    </div>
+  </dialog>
 }
 
 function ExplainStep({ index, label, title, detail, last = false }: { index: string; label: string; title: string; detail: string; last?: boolean }) {

@@ -1,6 +1,15 @@
 import { registerEnglishMessages } from './i18n'
 
 export const qnapEnglishMessages: Record<string, string> = {
+  '停止网关？': 'Stop the gateway?',
+  '重启网关？': 'Restart the gateway?',
+  '使用此网关或 DNS 的设备可能断网，直到网关重新启动或设备改用其他网关。': 'Devices using this gateway or DNS may lose connectivity until the gateway is started again or the devices switch to another gateway.',
+  '重启期间，使用此网关的设备可能短暂断网。': 'Devices using this gateway may briefly lose connectivity during the restart.',
+  '确认停止': 'Confirm stop',
+  '确认重启': 'Confirm restart',
+  '诊断数据暂不可用': 'Diagnostics data unavailable',
+  '正在读取诊断数据…': 'Loading diagnostics…',
+  '读取失败': 'Could not load',
   '该上游 DNS 的网络出口': 'Network egress for this DNS upstream',
   '上游 DNS {{index}} 网络出口': 'DNS upstream {{index}} network egress',
   '跟随全局 DNS 代理开关': 'Follow the global DNS proxy setting',
